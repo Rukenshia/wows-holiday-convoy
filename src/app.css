@@ -1,0 +1,28 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700;800&family=Roboto+Condensed:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Noto Sans', sans-serif;
+  --font-display: 'Roboto Condensed', sans-serif;
+}
+
+html {
+  background: #04242e;
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+  color: #e8fbff;
+  font-family: var(--font-sans);
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+.heading {
+  font-family: var(--font-display);
+}

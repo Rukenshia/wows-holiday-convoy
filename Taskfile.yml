@@ -1,0 +1,51 @@
+version: '3'
+
+tasks:
+  dev:
+    cmds:
+      - pnpm run dev --host 127.0.0.1
+
+  preview:
+    deps:
+      - build
+    cmds:
+      - pnpm run preview --host 127.0.0.1
+
+  build:
+    cmds:
+      - pnpm run build
+
+  check:
+    cmds:
+      - pnpm run check
+
+  lint:
+    cmds:
+      - pnpm run lint
+
+  test:
+    cmds:
+      - pnpm run test
+
+  format:
+    cmds:
+      - pnpm run format
+
+  verify:
+    cmds:
+      - pnpm run check
+      - pnpm run test
+      - pnpm run lint
+      - pnpm run build
+
+  deploy:
+    deps:
+      - build
+    preconditions:
+      - sh: test -n "$HOLIDAY_CONVOY_BUCKET"
+        msg: Set HOLIDAY_CONVOY_BUCKET before deploying.
+      - sh: test -n "$HOLIDAY_CONVOY_CLOUDFRONT_DISTRIBUTION_ID"
+        msg: Set HOLIDAY_CONVOY_CLOUDFRONT_DISTRIBUTION_ID before deploying.
+    cmds:
+      - aws s3 sync --delete build/ "s3://$HOLIDAY_CONVOY_BUCKET"
+      - aws cloudfront create-invalidation --distribution-id "$HOLIDAY_CONVOY_CLOUDFRONT_DISTRIBUTION_ID" --paths "/*"
