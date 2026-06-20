@@ -4,7 +4,9 @@ import {
   calculateDailyTokens,
   calculateHolidayConvoy,
   calculateMissionTokens,
-  calculateResourceTokens
+  calculateResourceTokens,
+  getDefaultAvailableDays,
+  planHolidayConvoyGoal
 } from './tokens';
 
 describe('holiday convoy event constants', () => {
@@ -83,5 +85,108 @@ describe('full calculator', () => {
     expect(result.doubloonPackCost).toBe(9000);
     expect(result.remainingTokens).toBe(0);
     expect(result.leftoverCredits).toBe(0);
+  });
+});
+
+describe('goal planning', () => {
+  it('plans a target from battles only using the lowest workable tier', () => {
+    const plan = planHolidayConvoyGoal({
+      targetTokens: 54000,
+      availableDays: 153,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 0
+    });
+
+    expect(plan.status).toBe('playable');
+    expect(plan.dailyBattles).toBe(3);
+    expect(plan.daysNeeded).toBe(78);
+    expect(plan.remainingTokens).toBe(54600);
+  });
+
+  it('reduces required play when resources cover part of the target', () => {
+    const plan = planHolidayConvoyGoal({
+      targetTokens: 54000,
+      availableDays: 153,
+      coal: 50000,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 0
+    });
+
+    expect(plan.totalResourceTokens).toBe(15000);
+    expect(plan.dailyBattles).toBe(1);
+    expect(plan.daysNeeded).toBe(130);
+  });
+
+  it('returns impossible when the target exceeds available resources and play', () => {
+    const plan = planHolidayConvoyGoal({
+      targetTokens: 400000,
+      availableDays: 153,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 0
+    });
+
+    expect(plan.status).toBe('impossible');
+    expect(plan.dailyBattles).toBe(5);
+    expect(plan.daysNeeded).toBe(153);
+    expect(plan.missingTokens).toBe(216400);
+  });
+
+  it('honors exact daily token thresholds for 1, 3, and 5 battle plans', () => {
+    expect(
+      planHolidayConvoyGoal({
+        targetTokens: 45900,
+        availableDays: 153,
+        coal: 0,
+        steel: 0,
+        researchPoints: 0,
+        doubloonPacks: 0
+      }).dailyBattles
+    ).toBe(1);
+    expect(
+      planHolidayConvoyGoal({
+        targetTokens: 45901,
+        availableDays: 153,
+        coal: 0,
+        steel: 0,
+        researchPoints: 0,
+        doubloonPacks: 0
+      }).dailyBattles
+    ).toBe(3);
+    expect(
+      planHolidayConvoyGoal({
+        targetTokens: 107101,
+        availableDays: 153,
+        coal: 0,
+        steel: 0,
+        researchPoints: 0,
+        doubloonPacks: 0
+      }).dailyBattles
+    ).toBe(5);
+  });
+
+  it('adds selected spending to the amount the user needs to earn', () => {
+    const plan = planHolidayConvoyGoal({
+      targetTokens: 54000,
+      availableDays: 153,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 1
+    });
+
+    expect(plan.doubloonPackCost).toBe(9000);
+    expect(plan.requiredMissionTokens).toBe(63000);
+    expect(plan.daysNeeded).toBe(90);
+  });
+
+  it('defaults to the whole earning period before the event starts', () => {
+    expect(getDefaultAvailableDays(new Date('2026-06-20T12:00:00Z'))).toBe(
+      earningDays
+    );
   });
 });
