@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { earningDays, holidayConvoyEvent } from './event';
 import {
+  adviseGoalPace,
   calculateDailyTokens,
   calculateHolidayConvoy,
   calculateMissionTokens,
@@ -269,6 +270,86 @@ describe('token projection', () => {
     });
 
     expect(result.goal?.status).toBe('short');
+  });
+});
+
+describe('goal pace advice', () => {
+  const baseInput: ProjectionInput = {
+    battlesPerDay: 3,
+    paceMode: 'perWeek',
+    daysPerWeek: 2,
+    coal: 0,
+    steel: 0,
+    researchPoints: 0,
+    doubloonPacks: 0,
+    targetTokens: 54000,
+    now: beforeEvent
+  };
+
+  it('returns null without a goal or when the goal is already met', () => {
+    expect(
+      adviseGoalPace({ ...baseInput, targetTokens: undefined })
+    ).toBeNull();
+    expect(adviseGoalPace({ ...baseInput, daysPerWeek: 5 })).toBeNull();
+    expect(
+      adviseGoalPace({ ...baseInput, coal: 650000, targetTokens: 10000 })
+    ).toBeNull();
+  });
+
+  it('suggests the smallest days-per-week increase that reaches the goal', () => {
+    // 2 d/wk at 700 tokens/day earns 34,300; 4 d/wk earns 68,600 >= 54,000.
+    expect(adviseGoalPace(baseInput)).toEqual({
+      kind: 'moreDays',
+      daysPerWeek: 4,
+      extraDaysPerWeek: 2
+    });
+  });
+
+  it('suggests a higher battle tier when the week is already full', () => {
+    // 7 d/wk at 300 tokens/day earns 51,900; tier 3 earns 121,100.
+    expect(
+      adviseGoalPace({ ...baseInput, battlesPerDay: 1, daysPerWeek: 7 })
+    ).toEqual({
+      kind: 'moreBattles',
+      battlesPerDay: 3,
+      tokensPerDay: 700
+    });
+  });
+
+  it('suggests extra total days in total mode', () => {
+    // ceil(54,000 / 700) = 78 play-days needed.
+    expect(
+      adviseGoalPace({ ...baseInput, paceMode: 'total', totalDays: 50 })
+    ).toEqual({
+      kind: 'moreTotalDays',
+      totalDays: 78,
+      extraDays: 28
+    });
+  });
+
+  it('returns null when no single adjustment can reach the goal', () => {
+    expect(
+      adviseGoalPace({
+        ...baseInput,
+        battlesPerDay: 5,
+        daysPerWeek: 7,
+        targetTokens: 400000
+      })
+    ).toBeNull();
+  });
+
+  it('prefers more days over more battles when both would work', () => {
+    // 5 d/wk at tier 5 would also work, but 4 d/wk at tier 3 is enough.
+    expect(adviseGoalPace(baseInput)?.kind).toBe('moreDays');
+  });
+
+  it('accounts for doubloon-pack spending in the required pace', () => {
+    // Target 54,000 + 9,000 pack = 63,000; 4 d/wk earns 68,600.
+    expect(adviseGoalPace({ ...baseInput, doubloonPacks: 1 })).toEqual({
+      kind: 'moreDays',
+      daysPerWeek: 4,
+      extraDaysPerWeek: 2
+    });
   });
 });
 

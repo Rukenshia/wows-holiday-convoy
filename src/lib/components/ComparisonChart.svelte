@@ -16,17 +16,23 @@
 <script lang="ts">
   let {
     series,
-    goalLines = []
+    goalLines = [],
+    compact = false
   }: {
     series: ChartSeries[];
     goalLines?: GoalLine[];
+    compact?: boolean;
   } = $props();
 
-  const width = 640;
-  const height = 300;
-  const inset = { top: 16, right: 16, bottom: 24, left: 56 };
-  const plotWidth = width - inset.left - inset.right;
-  const plotHeight = height - inset.top - inset.bottom;
+  let width = $derived(compact ? 320 : 640);
+  let height = $derived(compact ? 88 : 300);
+  let inset = $derived(
+    compact
+      ? { top: 6, right: 6, bottom: 6, left: 6 }
+      : { top: 16, right: 16, bottom: 24, left: 56 }
+  );
+  let plotWidth = $derived(width - inset.left - inset.right);
+  let plotHeight = $derived(height - inset.top - inset.bottom);
 
   let timeDomain = $derived.by(() => {
     const times = series.flatMap((s) => s.points.map((p) => toUtc(p.dateIso)));
@@ -132,36 +138,38 @@
     role="img"
     aria-label="Projected tokens over the event for each plan"
   >
-    {#each yTicks as tick (tick)}
-      <line
-        x1={inset.left}
-        x2={width - inset.right}
-        y1={y(tick)}
-        y2={y(tick)}
-        stroke="rgba(255,255,255,0.08)"
-      />
-      <text
-        x={inset.left - 8}
-        y={y(tick) + 4}
-        text-anchor="end"
-        font-size="11"
-        fill="rgb(207 250 254 / 0.55)"
-      >
-        {formatCompact(tick)}
-      </text>
-    {/each}
+    {#if !compact}
+      {#each yTicks as tick (tick)}
+        <line
+          x1={inset.left}
+          x2={width - inset.right}
+          y1={y(tick)}
+          y2={y(tick)}
+          stroke="rgba(255,255,255,0.08)"
+        />
+        <text
+          x={inset.left - 8}
+          y={y(tick) + 4}
+          text-anchor="end"
+          font-size="11"
+          fill="rgb(207 250 254 / 0.55)"
+        >
+          {formatCompact(tick)}
+        </text>
+      {/each}
 
-    {#each monthTicks as tick (tick.time)}
-      <text
-        x={x(tick.time)}
-        y={height - 6}
-        text-anchor="middle"
-        font-size="11"
-        fill="rgb(207 250 254 / 0.55)"
-      >
-        {tick.label}
-      </text>
-    {/each}
+      {#each monthTicks as tick (tick.time)}
+        <text
+          x={x(tick.time)}
+          y={height - 6}
+          text-anchor="middle"
+          font-size="11"
+          fill="rgb(207 250 254 / 0.55)"
+        >
+          {tick.label}
+        </text>
+      {/each}
+    {/if}
 
     {#each goalLines as line (line.label)}
       <line
@@ -173,16 +181,18 @@
         stroke-dasharray="4 4"
         opacity="0.7"
       />
-      <text
-        x={width - inset.right}
-        y={y(line.value) - 5}
-        text-anchor="end"
-        font-size="11"
-        fill={line.color}
-        opacity="0.85"
-      >
-        {line.label}
-      </text>
+      {#if !compact}
+        <text
+          x={width - inset.right}
+          y={y(line.value) - 5}
+          text-anchor="end"
+          font-size="11"
+          fill={line.color}
+          opacity="0.85"
+        >
+          {line.label}
+        </text>
+      {/if}
     {/each}
 
     {#each series as s (s.id)}
@@ -204,15 +214,17 @@
     {/each}
   </svg>
 
-  <div class="mt-3 flex flex-wrap gap-x-5 gap-y-2">
-    {#each series as s (s.id)}
-      <span class="flex items-center gap-2 text-sm text-cyan-50/75">
-        <span
-          class="inline-block h-2.5 w-2.5 rounded-full"
-          style={`background-color: ${s.color};`}
-        ></span>
-        {s.name}
-      </span>
-    {/each}
-  </div>
+  {#if !compact}
+    <div class="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+      {#each series as s (s.id)}
+        <span class="flex items-center gap-2 text-sm text-cyan-50/75">
+          <span
+            class="inline-block h-2.5 w-2.5 rounded-full"
+            style={`background-color: ${s.color};`}
+          ></span>
+          {s.name}
+        </span>
+      {/each}
+    </div>
+  {/if}
 </div>

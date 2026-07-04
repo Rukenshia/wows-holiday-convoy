@@ -7,13 +7,9 @@
   import Box from '$lib/components/Box.svelte';
   import CurrencyInput from '$lib/components/CurrencyInput.svelte';
   import EventCountdown from '$lib/components/EventCountdown.svelte';
-  import GoalReadout from '$lib/components/GoalReadout.svelte';
-  import PlanComparison from '$lib/components/PlanComparison.svelte';
-  import PlanTabs from '$lib/components/PlanTabs.svelte';
+  import PlanDock from '$lib/components/PlanDock.svelte';
   import ResourceToggle from '$lib/components/ResourceToggle.svelte';
-  import StatCard from '$lib/components/StatCard.svelte';
   import Title from '$lib/components/Title.svelte';
-  import TokenBreakdownBar from '$lib/components/TokenBreakdownBar.svelte';
   import { earningDays, holidayConvoyEvent } from '$lib/calculator/event';
   import { formatNumber } from '$lib/calculator/format';
   import {
@@ -63,6 +59,8 @@
   let pendingRealmChoice = $state<WowsRealm | null>(null);
   let isConnecting = $state(false);
   let isFetchingBattleAverage = $state(false);
+  let showAccountSettings = $state(false);
+  let mobileDockOpen = $state(false);
 
   let plan = $derived(planStore.active);
   let projection = $derived(
@@ -100,8 +98,8 @@
     clearSession();
   });
 
-  async function connectWargaming(): Promise<void> {
-    isChoosingRealm = true;
+  function toggleWargamingConnect(): void {
+    isChoosingRealm = !isChoosingRealm;
     pendingRealmChoice = null;
     wargamingError = null;
   }
@@ -155,12 +153,7 @@
     battleAverage = null;
     isChoosingRealm = false;
     pendingRealmChoice = null;
-  }
-
-  function cancelWargamingConnect(): void {
-    isChoosingRealm = false;
-    pendingRealmChoice = null;
-    wargamingError = null;
+    showAccountSettings = false;
   }
 
   function selectBattleStyle(style: BattleStyle): void {
@@ -267,68 +260,131 @@
     }
     return 'On track for your goal';
   }
-
-  function scrollToResults(): void {
-    document
-      .getElementById('results')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
 </script>
+
+{#snippet stepBadge(step: number)}
+  <span
+    class="heading mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-cyan-200 text-base font-bold text-slate-950"
+  >
+    {step}
+  </span>
+{/snippet}
 
 <div class="space-y-6">
   <EventCountdown />
 
   <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
     <section class="space-y-6">
-      <!-- Global goal -->
-      <Box variant="subtle" padding="p-5 sm:p-6">
-        <label class="flex items-start gap-3 text-cyan-50">
-          <input
-            type="checkbox"
-            bind:checked={planStore.goal.enabled}
-            class="mt-1 h-4 w-4 accent-cyan-200"
-          />
-          <span>
-            <span class="heading font-semibold uppercase">Set a token goal</span
-            >
-            <span class="block text-sm text-cyan-50/60">
-              Optional. We'll tell you when you'll reach it at your pace.
-            </span>
-          </span>
-        </label>
-
-        {#if planStore.goal.enabled}
-          <div class="mt-4 sm:max-w-xs" transition:slide={{ duration: 200 }}>
-            <CurrencyInput
-              id="target-tokens"
-              label="Target tokens"
-              bind:value={planStore.goal.targetTokens}
-              min={0}
-              step={1000}
-              help="How many tokens you want after optional spending."
-            />
-          </div>
-        {/if}
-      </Box>
-
-      <PlanTabs />
-
-      <!-- Step 1: Your pace -->
+      <!-- Step 1: pace -->
       <Box variant="light" padding="p-5 sm:p-7">
-        <Title>
-          Token Planner
-          {#snippet subtitle()}
-            Set how you play and see projected tokens by event end.
-          {/snippet}
-        </Title>
+        <div class="flex items-start gap-3">
+          {@render stepBadge(1)}
+          <Title size="text-2xl sm:text-3xl">
+            How much will you play?
+            {#snippet subtitle()}
+              Your daily battles and play days drive mission tokens.
+            {/snippet}
+          </Title>
+        </div>
 
         <div class="mt-6 space-y-5 border-t border-white/15 pt-6">
           <div>
             <div
-              class="heading mb-3 text-sm font-semibold uppercase text-cyan-100/80"
+              class="heading mb-3 flex flex-wrap items-center justify-between gap-2 text-sm font-semibold uppercase text-cyan-100/80"
             >
-              Battles per day
+              <span>Battles per day</span>
+              <span class="flex gap-2">
+                {#if wargamingSession === null}
+                  <button
+                    type="button"
+                    class="heading border border-cyan-100/25 bg-cyan-200/15 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50 transition hover:bg-cyan-200/25 disabled:cursor-wait disabled:opacity-60"
+                    onclick={toggleWargamingConnect}
+                    disabled={isConnecting}
+                  >
+                    {isChoosingRealm ? 'Cancel' : 'Use my average'}
+                  </button>
+                {:else}
+                  <button
+                    type="button"
+                    class="heading border border-cyan-100/25 bg-cyan-200 px-3 py-1.5 text-xs font-semibold uppercase text-slate-950 transition hover:bg-cyan-100 disabled:cursor-wait disabled:opacity-60"
+                    onclick={fetchBattleAverage}
+                    disabled={isFetchingBattleAverage}
+                  >
+                    {isFetchingBattleAverage ? 'Fetching...' : 'Use my average'}
+                  </button>
+                  <button
+                    type="button"
+                    class="heading border border-cyan-100/20 bg-white/5 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50/70 transition hover:bg-white/10"
+                    onclick={() => (showAccountSettings = !showAccountSettings)}
+                  >
+                    Account
+                  </button>
+                {/if}
+              </span>
             </div>
+
+            {#if wargamingSession === null && isChoosingRealm}
+              <div
+                class="mb-3 border border-white/15 bg-slate-950/30 p-4"
+                transition:slide={{ duration: 200 }}
+              >
+                <div
+                  class="heading mb-2 text-sm font-semibold uppercase text-cyan-100/85"
+                >
+                  Which region is your account on?
+                </div>
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {#each wowsRealmOptions as option (option.value)}
+                    <button
+                      class={`border px-3 py-3 text-sm font-semibold transition ${pendingRealmChoice === option.value ? 'border-cyan-200 bg-cyan-200 text-slate-950' : 'border-white/20 bg-slate-950/45 text-cyan-50 hover:bg-white/10'}`}
+                      type="button"
+                      onclick={() => selectWargamingRealm(option.value)}
+                      disabled={isConnecting}
+                    >
+                      {option.label}
+                    </button>
+                  {/each}
+                </div>
+                <p class="mt-2 text-sm text-cyan-50/55">
+                  Connect your Wargaming account to apply your recent battle
+                  average.
+                </p>
+              </div>
+            {/if}
+
+            {#if wargamingSession !== null && showAccountSettings}
+              <div
+                class="mb-3 border border-white/15 bg-slate-950/30 p-4"
+                transition:slide={{ duration: 200 }}
+              >
+                <p class="text-sm text-cyan-50/65">
+                  Connected as {connectedAccountName}.
+                </p>
+                <label class="mt-3 block">
+                  <span
+                    class="heading mb-2 block text-xs font-semibold uppercase text-cyan-100/75"
+                    >History window</span
+                  >
+                  <select
+                    value={selectedBattlePeriod}
+                    onchange={updateBattlePeriod}
+                    class="w-full border border-white/20 bg-slate-950/45 px-3 py-2 text-sm font-semibold text-white outline-none transition focus:border-cyan-200/80"
+                  >
+                    {#each battlePeriodOptions as days (days)}
+                      <option value={days}>{days} days</option>
+                    {/each}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  class="heading mt-3 border border-cyan-100/20 bg-white/5 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50/70 transition hover:bg-white/10"
+                  onclick={disconnectWargaming}
+                >
+                  Disconnect
+                </button>
+              </div>
+            {/if}
+
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {#each battleStyles as style (style.id)}
                 <button
@@ -346,153 +402,9 @@
                 </button>
               {/each}
             </div>
-          </div>
 
-          <div class="grid grid-cols-1 gap-5">
-            <div>
-              <div
-                class="heading mb-2 flex items-center justify-between text-sm font-semibold uppercase text-cyan-100/80"
-              >
-                <span>Days you can play</span>
-                <span
-                  class="flex border border-white/20 text-[0.7rem] tracking-wide"
-                >
-                  <button
-                    type="button"
-                    class={`px-2 py-1 transition ${plan.paceMode === 'perWeek' ? 'bg-cyan-200 text-slate-950' : 'text-cyan-50/70 hover:bg-white/10'}`}
-                    onclick={() => (plan.paceMode = 'perWeek')}
-                  >
-                    Per week
-                  </button>
-                  <button
-                    type="button"
-                    class={`px-2 py-1 transition ${plan.paceMode === 'total' ? 'bg-cyan-200 text-slate-950' : 'text-cyan-50/70 hover:bg-white/10'}`}
-                    onclick={() => (plan.paceMode = 'total')}
-                  >
-                    Total
-                  </button>
-                </span>
-              </div>
-
-              {#if plan.paceMode === 'perWeek'}
-                <div class="grid grid-cols-7 gap-1.5">
-                  {#each daysOfWeek as day (day)}
-                    <button
-                      type="button"
-                      class={`border py-3 text-sm font-semibold transition ${plan.daysPerWeek === day ? 'border-cyan-200 bg-cyan-200 text-slate-950' : 'border-white/20 bg-slate-950/45 text-cyan-50 hover:bg-white/10'}`}
-                      onclick={() => (plan.daysPerWeek = day)}
-                    >
-                      {day}
-                    </button>
-                  {/each}
-                </div>
-                <span class="mt-1 block text-sm text-cyan-50/55">
-                  Days per week you'll actually play.
-                </span>
-              {:else}
-                <CurrencyInput
-                  id="total-days"
-                  label="Total play-days"
-                  bind:value={plan.totalDays}
-                  min={0}
-                  step={1}
-                  max={earningDays}
-                  help={`Up to ${formatNumber(earningDays)} earning days remain.`}
-                  hideLabel
-                />
-              {/if}
-            </div>
-          </div>
-
-          <!-- Inline Wargaming shortcut -->
-          <div class="border border-white/15 bg-slate-950/30 p-4">
-            <div
-              class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div>
-                <div class="heading font-semibold uppercase text-cyan-50">
-                  Use recent average
-                </div>
-                <div class="mt-1 text-sm text-cyan-50/60">
-                  Connect your Wargaming account to see your recent battle
-                  average.
-                </div>
-              </div>
-              <div class="flex shrink-0 gap-2">
-                {#if wargamingSession === null && !isChoosingRealm}
-                  <button
-                    class="heading border border-cyan-100/25 bg-cyan-200/15 px-4 py-2 text-sm font-semibold uppercase text-cyan-50 transition hover:bg-cyan-200/25 disabled:cursor-wait disabled:opacity-60"
-                    type="button"
-                    onclick={connectWargaming}
-                    disabled={isConnecting}
-                  >
-                    Connect Account
-                  </button>
-                {:else if wargamingSession !== null}
-                  <button
-                    class="heading border border-cyan-100/25 bg-cyan-200 px-4 py-2 text-sm font-semibold uppercase text-slate-950 transition hover:bg-cyan-100 disabled:cursor-wait disabled:opacity-60"
-                    type="button"
-                    onclick={fetchBattleAverage}
-                    disabled={isFetchingBattleAverage}
-                  >
-                    {isFetchingBattleAverage ? 'Fetching...' : 'Use average'}
-                  </button>
-                  <button
-                    class="heading border border-cyan-100/20 bg-white/5 px-4 py-2 text-sm font-semibold uppercase text-cyan-50/70 transition hover:bg-white/10"
-                    type="button"
-                    onclick={disconnectWargaming}
-                  >
-                    Disconnect
-                  </button>
-                {/if}
-              </div>
-            </div>
-
-            {#if wargamingSession === null && isChoosingRealm}
-              <div
-                class="mt-4 border-t border-white/10 pt-4"
-                transition:slide={{ duration: 200 }}
-              >
-                <div>
-                  <div
-                    class="heading mb-2 text-sm font-semibold uppercase text-cyan-100/85"
-                  >
-                    Which region is your account on?
-                  </div>
-                  <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    {#each wowsRealmOptions as option (option.value)}
-                      <button
-                        class={`border px-3 py-3 text-sm font-semibold transition ${pendingRealmChoice === option.value ? 'border-cyan-200 bg-cyan-200 text-slate-950' : 'border-white/20 bg-slate-950/45 text-cyan-50 hover:bg-white/10'}`}
-                        type="button"
-                        onclick={() => selectWargamingRealm(option.value)}
-                        disabled={isConnecting}
-                      >
-                        {option.label}
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-
-                <div class="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <button
-                    class="heading border border-cyan-100/20 bg-white/5 px-4 py-2 text-sm font-semibold uppercase text-cyan-50/70 transition hover:bg-white/10"
-                    type="button"
-                    onclick={cancelWargamingConnect}
-                    disabled={isConnecting}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            {/if}
-
-            {#if connectedAccountName !== null}
-              <p class="mt-3 text-sm text-cyan-50/65">
-                Connected as {connectedAccountName}.
-              </p>
-            {/if}
             {#if battleAverage !== null}
-              <p class="mt-1 text-sm text-cyan-50/65">
+              <p class="mt-2 text-sm text-cyan-50/65">
                 You played {battleAverage.totalBattles} battles over the last
                 {battleAverage.days} days. The {plan.dailyBattles === 5
                   ? '5+'
@@ -501,49 +413,79 @@
               </p>
             {/if}
             {#if wargamingError !== null}
-              <p class="mt-1 text-sm font-semibold text-amber-200">
+              <p class="mt-2 text-sm font-semibold text-amber-200">
                 {wargamingError}
               </p>
             {/if}
+          </div>
 
-            {#if wargamingSession !== null}
-              <details class="mt-3 border-t border-white/10 pt-3">
-                <summary
-                  class="cursor-pointer text-sm font-semibold text-cyan-50/75"
+          <div>
+            <div
+              class="heading mb-2 flex items-center justify-between text-sm font-semibold uppercase text-cyan-100/80"
+            >
+              <span>Days you can play</span>
+              <span
+                class="flex border border-white/20 text-[0.7rem] tracking-wide"
+              >
+                <button
+                  type="button"
+                  class={`px-2 py-1 transition ${plan.paceMode === 'perWeek' ? 'bg-cyan-200 text-slate-950' : 'text-cyan-50/70 hover:bg-white/10'}`}
+                  onclick={() => (plan.paceMode = 'perWeek')}
                 >
-                  Account settings
-                </summary>
-                <div class="mt-3">
-                  <label class="block">
-                    <span
-                      class="heading mb-2 block text-xs font-semibold uppercase text-cyan-100/75"
-                      >History window</span
-                    >
-                    <select
-                      value={selectedBattlePeriod}
-                      onchange={updateBattlePeriod}
-                      class="w-full border border-white/20 bg-slate-950/45 px-3 py-2 text-sm font-semibold text-white outline-none transition focus:border-cyan-200/80"
-                    >
-                      {#each battlePeriodOptions as days (days)}
-                        <option value={days}>{days} days</option>
-                      {/each}
-                    </select>
-                  </label>
-                </div>
-              </details>
+                  Per week
+                </button>
+                <button
+                  type="button"
+                  class={`px-2 py-1 transition ${plan.paceMode === 'total' ? 'bg-cyan-200 text-slate-950' : 'text-cyan-50/70 hover:bg-white/10'}`}
+                  onclick={() => (plan.paceMode = 'total')}
+                >
+                  Total
+                </button>
+              </span>
+            </div>
+
+            {#if plan.paceMode === 'perWeek'}
+              <div class="grid grid-cols-7 gap-1.5">
+                {#each daysOfWeek as day (day)}
+                  <button
+                    type="button"
+                    class={`border py-3 text-sm font-semibold transition ${plan.daysPerWeek === day ? 'border-cyan-200 bg-cyan-200 text-slate-950' : 'border-white/20 bg-slate-950/45 text-cyan-50 hover:bg-white/10'}`}
+                    onclick={() => (plan.daysPerWeek = day)}
+                  >
+                    {day}
+                  </button>
+                {/each}
+              </div>
+              <span class="mt-1 block text-sm text-cyan-50/55">
+                Days per week you'll actually play.
+              </span>
+            {:else}
+              <CurrencyInput
+                id="total-days"
+                label="Total play-days"
+                bind:value={plan.totalDays}
+                min={0}
+                step={1}
+                max={earningDays}
+                help={`Up to ${formatNumber(earningDays)} earning days remain.`}
+                hideLabel
+              />
             {/if}
           </div>
         </div>
       </Box>
 
-      <!-- Resources -->
+      <!-- Step 2: resources -->
       <Box variant="dark" padding="p-5 sm:p-6">
-        <Title size="text-2xl sm:text-3xl">
-          Resource Conversion
-          {#snippet subtitle()}
-            Select how many resources you want to convert into tokens.
-          {/snippet}
-        </Title>
+        <div class="flex items-start gap-3">
+          {@render stepBadge(2)}
+          <Title size="text-2xl sm:text-3xl">
+            What will you convert?
+            {#snippet subtitle()}
+              Trade stockpiled resources for tokens.
+            {/snippet}
+          </Title>
+        </div>
 
         <div class="mt-5 overflow-hidden border border-white/15">
           <div
@@ -594,14 +536,17 @@
         </div>
       </Box>
 
-      <!-- Optional spending -->
+      <!-- Step 3: optional spending -->
       <Box variant="subtle" padding="p-5 sm:p-6">
-        <Title size="text-2xl sm:text-3xl">
-          Optional spending
-          {#snippet subtitle()}
-            Account for doubloon packs only if you plan to buy them.
-          {/snippet}
-        </Title>
+        <div class="flex items-start gap-3">
+          {@render stepBadge(3)}
+          <Title size="text-2xl sm:text-3xl">
+            What will you buy?
+            {#snippet subtitle()}
+              Account for doubloon packs only if you plan to buy them.
+            {/snippet}
+          </Title>
+        </div>
 
         <div class="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
           <label class="flex items-start gap-3 text-cyan-50">
@@ -637,78 +582,31 @@
       </Box>
     </section>
 
-    <!-- Results -->
-    <aside id="results" class="space-y-6 lg:sticky lg:top-6 lg:self-start">
-      <Box
-        variant={planStore.goal.enabled && projection.goal?.status === 'short'
-          ? 'warning'
-          : 'light'}
-        padding="p-5"
-      >
-        <div
-          class="heading flex items-center gap-2.5 text-xl font-bold uppercase text-white"
-        >
-          <span
-            class="h-3 w-3 shrink-0 rounded-full"
-            style={`background-color: ${planColor(plan)};`}
-          ></span>
-          {plan.name}
-        </div>
-
-        <div class="mt-4">
-          <StatCard
-            title="Projected by event end"
-            value={projection.projectedTokens}
-          />
-        </div>
-
-        {#if planStore.goal.enabled && projection.goal !== null}
-          <div class="mt-4">
-            <GoalReadout
-              goal={projection.goal}
-              targetTokens={planStore.goal.targetTokens}
-              paceMode={plan.paceMode}
-              effectivePlayDays={projection.effectivePlayDays}
-            />
-          </div>
-        {/if}
-
-        <div class="mt-5 border-t border-white/15 pt-5">
-          <TokenBreakdownBar
-            missionTokens={projection.missionTokens}
-            resourceTokens={projection.resourceTokens}
-            doubloonPackCost={projection.doubloonPackCost}
-            net={projection.projectedTokens}
-            netLabel="Projected tokens"
-          />
-          <div
-            class="mt-3 flex items-center justify-between text-sm text-cyan-50/70"
-          >
-            <span>Credits if unused</span>
-            <span class="font-semibold text-white"
-              >{formatNumber(projection.leftoverCredits)}</span
-            >
-          </div>
-        </div>
-      </Box>
+    <!-- Plans dock -->
+    <aside class="hidden lg:sticky lg:top-6 lg:block lg:self-start">
+      <PlanDock />
     </aside>
   </div>
 
-  <PlanComparison />
-
-  <!-- Spacer so the mobile summary bar never covers content -->
+  <!-- Spacer so the mobile dock bar never covers content -->
   <div class="h-20 lg:hidden" aria-hidden="true"></div>
 </div>
 
-<!-- Mobile sticky summary bar -->
+<!-- Mobile dock bar -->
 <button
   type="button"
-  onclick={scrollToResults}
+  onclick={() => (mobileDockOpen = true)}
   class="heading fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-4 border-t border-cyan-200/30 bg-cyan-950/95 px-4 py-3 text-left backdrop-blur lg:hidden"
 >
-  <span>
-    <span class="block text-xs font-semibold uppercase text-cyan-100/70">
-      {mobileGoalLabel()}
+  <span class="min-w-0">
+    <span
+      class="flex items-center gap-2 text-xs font-semibold uppercase text-cyan-100/70"
+    >
+      <span
+        class="h-2 w-2 shrink-0 rounded-full"
+        style={`background-color: ${planColor(plan)};`}
+      ></span>
+      <span class="truncate">{plan.name} · {mobileGoalLabel()}</span>
     </span>
     <span class="block text-xl font-bold text-white">
       {formatNumber(projection.projectedTokens)}
@@ -717,6 +615,41 @@
   <span
     class="shrink-0 border border-cyan-200/40 bg-cyan-200/15 px-3 py-2 text-xs font-semibold uppercase text-cyan-50"
   >
-    See details
+    Plans ({planStore.plans.length})
   </span>
 </button>
+
+<!-- Mobile dock sheet -->
+{#if mobileDockOpen}
+  <div class="fixed inset-0 z-30 lg:hidden">
+    <button
+      type="button"
+      class="absolute inset-0 bg-slate-950/70"
+      onclick={() => (mobileDockOpen = false)}
+      aria-label="Close plans"
+    ></button>
+    <div
+      class="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto border-t border-cyan-200/30 bg-slate-950/95"
+      transition:slide={{ duration: 200 }}
+    >
+      <div class="flex items-center justify-between px-4 pt-3">
+        <span class="heading text-sm font-semibold uppercase text-cyan-100/85">
+          Your plans
+        </span>
+        <button
+          type="button"
+          class="heading border border-white/20 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50/75 transition hover:bg-white/10"
+          onclick={() => (mobileDockOpen = false)}
+        >
+          Close
+        </button>
+      </div>
+      <div class="p-3">
+        <PlanDock
+          idPrefix="sheet"
+          onPlanSelected={() => (mobileDockOpen = false)}
+        />
+      </div>
+    </div>
+  </div>
+{/if}
