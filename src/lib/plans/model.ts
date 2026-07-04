@@ -14,8 +14,6 @@ export interface PlanInputs {
   paceMode: PaceMode;
   daysPerWeek: number;
   totalDays: number;
-  includeGoal: boolean;
-  targetTokens: number;
   coal: number;
   steel: number;
   researchPoints: number;
@@ -29,9 +27,15 @@ export interface Plan extends PlanInputs {
   colorIndex: number;
 }
 
-export interface StoredPlansV1 {
-  version: 1;
+export interface TokenGoal {
+  enabled: boolean;
+  targetTokens: number;
+}
+
+export interface StoredPlansV2 {
+  version: 2;
   activeId: string;
+  goal: TokenGoal;
   plans: Plan[];
 }
 
@@ -57,13 +61,18 @@ export function defaultPlanInputs(now?: Date): PlanInputs {
     paceMode: 'perWeek',
     daysPerWeek: 5,
     totalDays: getDefaultAvailableDays(now),
-    includeGoal: false,
-    targetTokens: 54000,
     coal: 0,
     steel: 0,
     researchPoints: 0,
     includeDoubloonPacks: false,
     doubloonPacks: 0
+  };
+}
+
+export function defaultTokenGoal(): TokenGoal {
+  return {
+    enabled: false,
+    targetTokens: 54000
   };
 }
 
@@ -86,7 +95,10 @@ export function nextColorIndex(plans: Plan[]): number {
   return plans.length % planPalette.length;
 }
 
-export function toProjectionInput(plan: PlanInputs): ProjectionInput {
+export function toProjectionInput(
+  plan: PlanInputs,
+  goal: TokenGoal = defaultTokenGoal()
+): ProjectionInput {
   return {
     battlesPerDay: plan.dailyBattles,
     paceMode: plan.paceMode,
@@ -96,18 +108,22 @@ export function toProjectionInput(plan: PlanInputs): ProjectionInput {
     steel: plan.steel,
     researchPoints: plan.researchPoints,
     doubloonPacks: plan.includeDoubloonPacks ? plan.doubloonPacks : 0,
-    targetTokens: plan.includeGoal ? plan.targetTokens : undefined
+    targetTokens: goal.enabled ? goal.targetTokens : undefined
   };
 }
 
-export function serializePlans(plans: Plan[], activeId: string): string {
-  const payload: StoredPlansV1 = { version: 1, activeId, plans };
+export function serializePlans(
+  plans: Plan[],
+  activeId: string,
+  goal: TokenGoal
+): string {
+  const payload: StoredPlansV2 = { version: 2, activeId, goal, plans };
   return JSON.stringify(payload);
 }
 
 export function parseStoredPlans(
   raw: string | null
-): { plans: Plan[]; activeId: string } | null {
+): { plans: Plan[]; activeId: string; goal: TokenGoal } | null {
   if (raw === null) {
     return null;
   }
@@ -122,13 +138,18 @@ export function parseStoredPlans(
   if (
     typeof payload !== 'object' ||
     payload === null ||
-    (payload as { version?: unknown }).version !== 1 ||
+    ![1, 2].includes((payload as { version?: unknown }).version as number) ||
     !Array.isArray((payload as { plans?: unknown }).plans)
   ) {
     return null;
   }
 
-  const stored = payload as { activeId?: unknown; plans: unknown[] };
+  const stored = payload as {
+    activeId?: unknown;
+    goal?: unknown;
+    plans: unknown[];
+    version: 1 | 2;
+  };
   const plans: Plan[] = [];
   for (const candidate of stored.plans) {
     const plan = sanitizePlan(candidate);
@@ -146,7 +167,12 @@ export function parseStoredPlans(
     ? (stored.activeId as string)
     : plans[0].id;
 
-  return { plans, activeId };
+  const goal =
+    stored.version === 2
+      ? sanitizeTokenGoal(stored.goal)
+      : migrateTokenGoal(stored.plans, activeId);
+
+  return { plans, activeId, goal };
 }
 
 export function sanitizePlan(value: unknown): Plan | null {
@@ -173,13 +199,6 @@ export function sanitizePlan(value: unknown): Plan | null {
     paceMode: isPaceMode(raw.paceMode) ? raw.paceMode : 'perWeek',
     daysPerWeek: clampNumber(raw.daysPerWeek, 1, 7, 5),
     totalDays: clampNumber(raw.totalDays, 0, earningDays, earningDays),
-    includeGoal: Boolean(raw.includeGoal),
-    targetTokens: clampNumber(
-      raw.targetTokens,
-      0,
-      Number.MAX_SAFE_INTEGER,
-      54000
-    ),
     coal: clampNumber(raw.coal, 0, Number.MAX_SAFE_INTEGER, 0),
     steel: clampNumber(raw.steel, 0, Number.MAX_SAFE_INTEGER, 0),
     researchPoints: clampNumber(
@@ -194,6 +213,59 @@ export function sanitizePlan(value: unknown): Plan | null {
       0,
       holidayConvoyEvent.doubloonPacks.length,
       0
+    )
+  };
+}
+
+export function sanitizeTokenGoal(value: unknown): TokenGoal {
+  if (typeof value !== 'object' || value === null) {
+    return defaultTokenGoal();
+  }
+
+  const raw = value as Record<string, unknown>;
+  return {
+    enabled: Boolean(raw.enabled),
+    targetTokens: clampNumber(
+      raw.targetTokens,
+      0,
+      Number.MAX_SAFE_INTEGER,
+      54000
+    )
+  };
+}
+
+function migrateTokenGoal(storedPlans: unknown[], activeId: string): TokenGoal {
+  const activePlan = storedPlans.find(
+    (candidate) =>
+      typeof candidate === 'object' &&
+      candidate !== null &&
+      (candidate as { id?: unknown }).id === activeId
+  );
+  const firstEnabledPlan = storedPlans.find(
+    (candidate) =>
+      typeof candidate === 'object' &&
+      candidate !== null &&
+      Boolean((candidate as { includeGoal?: unknown }).includeGoal)
+  );
+  const source =
+    typeof activePlan === 'object' &&
+    activePlan !== null &&
+    Boolean((activePlan as { includeGoal?: unknown }).includeGoal)
+      ? activePlan
+      : firstEnabledPlan;
+
+  if (typeof source !== 'object' || source === null) {
+    return defaultTokenGoal();
+  }
+
+  const raw = source as Record<string, unknown>;
+  return {
+    enabled: Boolean(raw.includeGoal),
+    targetTokens: clampNumber(
+      raw.targetTokens,
+      0,
+      Number.MAX_SAFE_INTEGER,
+      54000
     )
   };
 }

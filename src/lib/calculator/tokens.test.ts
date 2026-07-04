@@ -14,8 +14,8 @@ import {
 const beforeEvent = new Date('2026-06-20T12:00:00Z');
 
 describe('holiday convoy event constants', () => {
-  it('derives inclusive earning days from August 13 through January 31', () => {
-    expect(earningDays).toBe(172);
+  it('derives inclusive earning days from August 12 through January 31', () => {
+    expect(earningDays).toBe(173);
   });
 });
 
@@ -29,7 +29,7 @@ describe('daily mission tokens', () => {
   });
 
   it('caps mission days to the hard-coded earning period', () => {
-    expect(calculateMissionTokens(5, 999)).toBe(172 * 1200);
+    expect(calculateMissionTokens(5, 999)).toBe(173 * 1200);
   });
 });
 
@@ -109,10 +109,10 @@ describe('token projection', () => {
       now: beforeEvent
     });
 
-    // floor(172 / 7 * 5) = 122 play-days at 1,200 tokens each.
-    expect(result.effectivePlayDays).toBe(122);
-    expect(result.missionTokens).toBe(146400);
-    expect(result.projectedTokens).toBe(146400);
+    // floor(173 / 7 * 5) = 123 play-days at 1,200 tokens each.
+    expect(result.effectivePlayDays).toBe(123);
+    expect(result.missionTokens).toBe(147600);
+    expect(result.projectedTokens).toBe(147600);
     expect(result.goal).toBeNull();
   });
 
@@ -128,8 +128,8 @@ describe('token projection', () => {
       now: beforeEvent
     });
 
-    expect(result.effectivePlayDays).toBe(172);
-    expect(result.projectedTokens).toBe(206400);
+    expect(result.effectivePlayDays).toBe(173);
+    expect(result.projectedTokens).toBe(207600);
   });
 
   it('clamps total-days pace to the earning window', () => {
@@ -157,7 +157,7 @@ describe('token projection', () => {
         doubloonPacks: 0,
         now: beforeEvent
       }).effectivePlayDays
-    ).toBe(172);
+    ).toBe(173);
   });
 
   it('marks a goal covered when resources alone meet it', () => {
@@ -176,7 +176,7 @@ describe('token projection', () => {
     expect(result.totalResourceTokens).toBe(15000);
     expect(result.goal?.status).toBe('covered');
     expect(result.goal?.playDaysNeeded).toBe(0);
-    expect(result.goal?.surplusTokens).toBe(151400);
+    expect(result.goal?.surplusTokens).toBe(152600);
   });
 
   it('projects a reachable goal to a calendar date in weekly mode', () => {
@@ -192,12 +192,12 @@ describe('token projection', () => {
       now: beforeEvent
     });
 
-    // ceil(54000 / 700) = 78 play-days; the 78th lands 107 days after Aug 13.
+    // ceil(54000 / 700) = 78 play-days; the 78th lands 107 days after Aug 12.
     expect(result.goal?.status).toBe('reachable');
     expect(result.goal?.playDaysNeeded).toBe(78);
     expect(result.goal?.weeksNeeded).toBeCloseTo(15.6, 5);
-    expect(result.goal?.reachDateIso).toBe('2026-11-28');
-    expect(result.goal?.surplusTokens).toBe(31400);
+    expect(result.goal?.reachDateIso).toBe('2026-11-27');
+    expect(result.goal?.surplusTokens).toBe(32100);
   });
 
   it('reaches a goal within a total-days budget without a date', () => {
@@ -233,7 +233,7 @@ describe('token projection', () => {
     });
 
     expect(result.goal?.status).toBe('short');
-    expect(result.goal?.shortfallTokens).toBe(193600);
+    expect(result.goal?.shortfallTokens).toBe(192400);
     expect(result.goal?.reachDateIso).toBeNull();
   });
 

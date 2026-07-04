@@ -1,6 +1,7 @@
 <script lang="ts">
   import coalIcon from '$lib/assets/coal.svg';
   import steelIcon from '$lib/assets/steel.svg';
+  import researchPointsIcon from '$lib/assets/research_points.svg';
   import { formatNumber } from '$lib/calculator/format';
   import type { ResourceKind } from '$lib/calculator/event';
 
@@ -53,6 +54,7 @@
           key: 'researchPoints',
           label: 'Research points',
           value: resourceTokens.researchPoints,
+          icon: researchPointsIcon,
           color: '#c4b5fd'
         }
       ] satisfies Segment[]

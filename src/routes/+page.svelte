@@ -3,6 +3,7 @@
   import { slide } from 'svelte/transition';
   import coalIcon from '$lib/assets/coal.svg';
   import steelIcon from '$lib/assets/steel.svg';
+  import researchPointsIcon from '$lib/assets/research_points.svg';
   import Box from '$lib/components/Box.svelte';
   import CurrencyInput from '$lib/components/CurrencyInput.svelte';
   import EventCountdown from '$lib/components/EventCountdown.svelte';
@@ -64,7 +65,9 @@
   let isFetchingBattleAverage = $state(false);
 
   let plan = $derived(planStore.active);
-  let projection = $derived(projectHolidayConvoy(toProjectionInput(plan)));
+  let projection = $derived(
+    projectHolidayConvoy(toProjectionInput(plan, planStore.goal))
+  );
 
   $effect(() => {
     planStore.persist();
@@ -253,7 +256,7 @@
   }
 
   function mobileGoalLabel(): string {
-    if (!plan.includeGoal || projection.goal === null) {
+    if (!planStore.goal.enabled || projection.goal === null) {
       return 'Projected by event end';
     }
     if (projection.goal.status === 'covered') {
@@ -277,6 +280,37 @@
 
   <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
     <section class="space-y-6">
+      <!-- Global goal -->
+      <Box variant="subtle" padding="p-5 sm:p-6">
+        <label class="flex items-start gap-3 text-cyan-50">
+          <input
+            type="checkbox"
+            bind:checked={planStore.goal.enabled}
+            class="mt-1 h-4 w-4 accent-cyan-200"
+          />
+          <span>
+            <span class="heading font-semibold uppercase">Set a token goal</span
+            >
+            <span class="block text-sm text-cyan-50/60">
+              Optional. We'll tell you when you'll reach it at your pace.
+            </span>
+          </span>
+        </label>
+
+        {#if planStore.goal.enabled}
+          <div class="mt-4 sm:max-w-xs" transition:slide={{ duration: 200 }}>
+            <CurrencyInput
+              id="target-tokens"
+              label="Target tokens"
+              bind:value={planStore.goal.targetTokens}
+              min={0}
+              step={1000}
+              help="How many tokens you want after optional spending."
+            />
+          </div>
+        {/if}
+      </Box>
+
       <PlanTabs />
 
       <!-- Step 1: Your pace -->
@@ -502,37 +536,6 @@
         </div>
       </Box>
 
-      <!-- Optional goal -->
-      <Box variant="subtle" padding="p-5 sm:p-6">
-        <label class="flex items-start gap-3 text-cyan-50">
-          <input
-            type="checkbox"
-            bind:checked={plan.includeGoal}
-            class="mt-1 h-4 w-4 accent-cyan-200"
-          />
-          <span>
-            <span class="heading font-semibold uppercase">Set a token goal</span
-            >
-            <span class="block text-sm text-cyan-50/60">
-              Optional. We'll tell you when you'll reach it at your pace.
-            </span>
-          </span>
-        </label>
-
-        {#if plan.includeGoal}
-          <div class="mt-4 sm:max-w-xs" transition:slide={{ duration: 200 }}>
-            <CurrencyInput
-              id="target-tokens"
-              label="Target tokens"
-              bind:value={plan.targetTokens}
-              min={0}
-              step={1000}
-              help="How many tokens you want after optional spending."
-            />
-          </div>
-        {/if}
-      </Box>
-
       <!-- Resources -->
       <Box variant="dark" padding="p-5 sm:p-6">
         <Title size="text-2xl sm:text-3xl">
@@ -580,6 +583,7 @@
               id="research-points"
               label="Research points"
               unit="research points"
+              icon={researchPointsIcon}
               inputLabel="Research points to spend"
               help="2 research points give 3 tokens, starting at 1,000 points."
               conversion={holidayConvoyEvent.resourceConversions.researchPoints}
@@ -636,7 +640,7 @@
     <!-- Results -->
     <aside id="results" class="space-y-6 lg:sticky lg:top-6 lg:self-start">
       <Box
-        variant={plan.includeGoal && projection.goal?.status === 'short'
+        variant={planStore.goal.enabled && projection.goal?.status === 'short'
           ? 'warning'
           : 'light'}
         padding="p-5"
@@ -655,15 +659,14 @@
           <StatCard
             title="Projected by event end"
             value={projection.projectedTokens}
-            note="Tokens at this pace, after optional spending."
           />
         </div>
 
-        {#if plan.includeGoal && projection.goal !== null}
+        {#if planStore.goal.enabled && projection.goal !== null}
           <div class="mt-4">
             <GoalReadout
               goal={projection.goal}
-              targetTokens={plan.targetTokens}
+              targetTokens={planStore.goal.targetTokens}
               paceMode={plan.paceMode}
               effectivePlayDays={projection.effectivePlayDays}
             />

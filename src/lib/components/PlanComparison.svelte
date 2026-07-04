@@ -17,7 +17,7 @@
 
   let comparisons = $derived(
     planStore.plans.map((plan) => {
-      const input = toProjectionInput(plan);
+      const input = toProjectionInput(plan, planStore.goal);
       return {
         plan,
         projection: projectHolidayConvoy(input),
@@ -38,21 +38,16 @@
   );
 
   let goalLines = $derived.by(() => {
-    const lines: GoalLine[] = [];
-    for (const { plan } of comparisons) {
-      if (!plan.includeGoal) {
-        continue;
-      }
-      if (lines.some((line) => line.value === plan.targetTokens)) {
-        continue;
-      }
-      lines.push({
-        value: plan.targetTokens,
-        label: `${plan.name} goal`,
-        color: planColor(plan)
-      });
+    if (!planStore.goal.enabled) {
+      return [];
     }
-    return lines;
+    return [
+      {
+        value: planStore.goal.targetTokens,
+        label: 'Token goal',
+        color: '#fbbf24'
+      }
+    ];
   });
 
   let entries = $derived(
@@ -65,10 +60,10 @@
         effectivePlayDays: projection.effectivePlayDays,
         projectedTokens: projection.projectedTokens,
         goal:
-          plan.includeGoal && projection.goal !== null
+          planStore.goal.enabled && projection.goal !== null
             ? {
                 status: projection.goal.status,
-                targetTokens: plan.targetTokens,
+                targetTokens: planStore.goal.targetTokens,
                 reachDateIso: projection.goal.reachDateIso,
                 shortfallTokens: projection.goal.shortfallTokens
               }

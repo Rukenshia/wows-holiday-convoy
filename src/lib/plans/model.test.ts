@@ -3,11 +3,13 @@ import { earningDays } from '$lib/calculator/event';
 import {
   createPlan,
   defaultPlanInputs,
+  defaultTokenGoal,
   nextColorIndex,
   parseStoredPlans,
   planColor,
   planPalette,
   sanitizePlan,
+  sanitizeTokenGoal,
   serializePlans,
   toProjectionInput,
   type Plan
@@ -30,8 +32,6 @@ describe('plan defaults', () => {
       paceMode: 'perWeek',
       daysPerWeek: 5,
       totalDays: earningDays,
-      includeGoal: false,
-      targetTokens: 54000,
       coal: 0,
       steel: 0,
       researchPoints: 0,
@@ -67,8 +67,6 @@ describe('projection input mapping', () => {
   it('maps plan fields and gates optional features', () => {
     const plan = makePlan({
       dailyBattles: 3,
-      includeGoal: false,
-      targetTokens: 54000,
       includeDoubloonPacks: false,
       doubloonPacks: 3
     });
@@ -81,13 +79,14 @@ describe('projection input mapping', () => {
 
   it('passes goal and packs through when enabled', () => {
     const plan = makePlan({
-      includeGoal: true,
-      targetTokens: 20000,
       includeDoubloonPacks: true,
       doubloonPacks: 2
     });
 
-    const input = toProjectionInput(plan);
+    const input = toProjectionInput(plan, {
+      enabled: true,
+      targetTokens: 20000
+    });
     expect(input.targetTokens).toBe(20000);
     expect(input.doubloonPacks).toBe(2);
   });
@@ -96,17 +95,19 @@ describe('projection input mapping', () => {
 describe('plan storage', () => {
   it('round-trips plans and the active id', () => {
     const plans = [makePlan(), makePlan({ name: 'Aggressive', colorIndex: 1 })];
-    const raw = serializePlans(plans, plans[1].id);
+    const goal = { enabled: true, targetTokens: 72000 };
+    const raw = serializePlans(plans, plans[1].id, goal);
 
     const parsed = parseStoredPlans(raw);
     expect(parsed?.plans).toEqual(plans);
     expect(parsed?.activeId).toBe(plans[1].id);
+    expect(parsed?.goal).toEqual(goal);
   });
 
   it('rejects missing, corrupt, and unversioned payloads', () => {
     expect(parseStoredPlans(null)).toBeNull();
     expect(parseStoredPlans('not json')).toBeNull();
-    expect(parseStoredPlans('{"version":2,"plans":[]}')).toBeNull();
+    expect(parseStoredPlans('{"version":3,"plans":[]}')).toBeNull();
     expect(
       parseStoredPlans('{"version":1,"activeId":"x","plans":[]}')
     ).toBeNull();
@@ -117,9 +118,27 @@ describe('plan storage', () => {
 
   it('falls back to the first plan when the active id is unknown', () => {
     const plans = [makePlan(), makePlan({ name: 'Other' })];
-    const parsed = parseStoredPlans(serializePlans(plans, 'missing-id'));
+    const parsed = parseStoredPlans(
+      serializePlans(plans, 'missing-id', defaultTokenGoal())
+    );
 
     expect(parsed?.activeId).toBe(plans[0].id);
+  });
+
+  it('migrates old plan-specific goals to one global goal', () => {
+    const plans = [
+      { ...makePlan(), includeGoal: false, targetTokens: 54000 },
+      {
+        ...makePlan({ id: 'active', name: 'Active' }),
+        includeGoal: true,
+        targetTokens: 88000
+      }
+    ];
+    const raw = JSON.stringify({ version: 1, activeId: 'active', plans });
+
+    const parsed = parseStoredPlans(raw);
+    expect(parsed?.plans[0]).not.toHaveProperty('includeGoal');
+    expect(parsed?.goal).toEqual({ enabled: true, targetTokens: 88000 });
   });
 
   it('sanitizes out-of-range and malformed plan fields', () => {
@@ -132,7 +151,6 @@ describe('plan storage', () => {
       coal: -100,
       paceMode: 'weird',
       battleStyle: 'nope',
-      includeGoal: 1,
       colorIndex: -3
     });
 
@@ -144,7 +162,6 @@ describe('plan storage', () => {
     expect(sanitized?.coal).toBe(0);
     expect(sanitized?.paceMode).toBe('perWeek');
     expect(sanitized?.battleStyle).toBe('max');
-    expect(sanitized?.includeGoal).toBe(true);
     expect(sanitized?.colorIndex).toBe(0);
   });
 
@@ -152,5 +169,16 @@ describe('plan storage', () => {
     expect(sanitizePlan({ ...makePlan(), id: '' })).toBeNull();
     expect(sanitizePlan({ ...makePlan(), name: 7 })).toBeNull();
     expect(sanitizePlan('nope')).toBeNull();
+  });
+
+  it('sanitizes global goal fields', () => {
+    expect(
+      sanitizeTokenGoal({ enabled: 1, targetTokens: Number.POSITIVE_INFINITY })
+    ).toEqual({ enabled: true, targetTokens: 54000 });
+    expect(sanitizeTokenGoal({ enabled: false, targetTokens: 12345 })).toEqual({
+      enabled: false,
+      targetTokens: 12345
+    });
+    expect(sanitizeTokenGoal(null)).toEqual(defaultTokenGoal());
   });
 });
