@@ -24,34 +24,41 @@ export interface CalculatorResult {
   leftoverCredits: number;
 }
 
-export interface TokenGoalInput {
-  targetTokens: number;
-  availableDays?: number;
+export interface ProjectionInput {
+  battlesPerDay: number;
+  paceMode: 'perWeek' | 'total';
+  daysPerWeek?: number;
+  totalDays?: number;
   coal: number;
   steel: number;
   researchPoints: number;
   doubloonPacks: number;
+  targetTokens?: number;
   now?: Date;
 }
 
-export type TokenGoalStatus = 'covered' | 'playable' | 'impossible';
+export type GoalStatus = 'covered' | 'reachable' | 'short';
 
-export interface TokenGoalPlan {
-  status: TokenGoalStatus;
-  targetTokens: number;
-  availableDays: number;
-  dailyBattles: number;
-  dailyTokens: number;
+export interface GoalProjection {
+  status: GoalStatus;
   requiredMissionTokens: number;
+  playDaysNeeded: number;
+  weeksNeeded: number;
+  reachDateIso: string | null;
+  surplusTokens: number;
+  shortfallTokens: number;
+}
+
+export interface ProjectionResult {
+  effectivePlayDays: number;
   missionTokens: number;
   resourceTokens: Record<ResourceKind, number>;
   totalResourceTokens: number;
   grossTokens: number;
   doubloonPackCost: number;
-  remainingTokens: number;
-  leftoverTokens: number;
-  missingTokens: number;
-  daysNeeded: number;
+  projectedTokens: number;
+  leftoverCredits: number;
+  goal: GoalProjection | null;
 }
 
 export const defaultCalculatorInput: CalculatorInput = {
@@ -143,91 +150,236 @@ export function calculateHolidayConvoy(
   };
 }
 
-export function planHolidayConvoyGoal(input: TokenGoalInput): TokenGoalPlan {
-  const availableDays = clampWholeNumber(
-    input.availableDays ?? getDefaultAvailableDays(input.now),
-    0,
-    earningDays
-  );
-  const targetTokens = Math.max(0, Math.floor(input.targetTokens));
-  const resourceTokens = {
-    coal: calculateResourceTokens(
-      input.coal,
-      holidayConvoyEvent.resourceConversions.coal
-    ),
-    steel: calculateResourceTokens(
-      input.steel,
-      holidayConvoyEvent.resourceConversions.steel
-    ),
-    researchPoints: calculateResourceTokens(
-      input.researchPoints,
-      holidayConvoyEvent.resourceConversions.researchPoints
-    )
+export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
+  const availableDays = getDefaultAvailableDays(input.now);
+  const daysPerWeek = clampDaysPerWeek(input.daysPerWeek);
+
+  const effectivePlayDays =
+    input.paceMode === 'perWeek'
+      ? Math.min(availableDays, Math.floor((availableDays / 7) * daysPerWeek))
+      : clampWholeNumber(input.totalDays ?? 0, 0, availableDays);
+
+  const projection = calculateHolidayConvoy({
+    dailyBattles: input.battlesPerDay,
+    daysPlayed: effectivePlayDays,
+    coal: input.coal,
+    steel: input.steel,
+    researchPoints: input.researchPoints,
+    doubloonPacks: input.doubloonPacks
+  });
+
+  const goal =
+    input.targetTokens === undefined
+      ? null
+      : projectGoal({
+          targetTokens: Math.max(0, Math.floor(input.targetTokens)),
+          battlesPerDay: input.battlesPerDay,
+          paceMode: input.paceMode,
+          daysPerWeek,
+          effectivePlayDays,
+          totalResourceTokens: projection.totalResourceTokens,
+          doubloonPackCost: projection.doubloonPackCost,
+          projectedTokens: projection.remainingTokens,
+          now: input.now
+        });
+
+  return {
+    effectivePlayDays,
+    missionTokens: projection.missionTokens,
+    resourceTokens: projection.resourceTokens,
+    totalResourceTokens: projection.totalResourceTokens,
+    grossTokens: projection.grossTokens,
+    doubloonPackCost: projection.doubloonPackCost,
+    projectedTokens: projection.remainingTokens,
+    leftoverCredits: projection.leftoverCredits,
+    goal
   };
-  const totalResourceTokens =
-    resourceTokens.coal + resourceTokens.steel + resourceTokens.researchPoints;
-  const doubloonPackCost =
-    clampWholeNumber(
-      input.doubloonPacks,
-      0,
-      holidayConvoyEvent.doubloonPacks.length
-    ) * holidayConvoyEvent.doubloonPackTokenCost;
+}
+
+function projectGoal({
+  targetTokens,
+  battlesPerDay,
+  paceMode,
+  daysPerWeek,
+  effectivePlayDays,
+  totalResourceTokens,
+  doubloonPackCost,
+  projectedTokens,
+  now
+}: {
+  targetTokens: number;
+  battlesPerDay: number;
+  paceMode: 'perWeek' | 'total';
+  daysPerWeek: number;
+  effectivePlayDays: number;
+  totalResourceTokens: number;
+  doubloonPackCost: number;
+  projectedTokens: number;
+  now?: Date;
+}): GoalProjection {
   const requiredMissionTokens = Math.max(
     0,
     targetTokens + doubloonPackCost - totalResourceTokens
   );
+  const surplusTokens = Math.max(0, projectedTokens - targetTokens);
+  const shortfallTokens = Math.max(0, targetTokens - projectedTokens);
 
   if (requiredMissionTokens === 0) {
-    return buildTokenGoalPlan({
+    return {
       status: 'covered',
-      targetTokens,
-      availableDays,
-      dailyBattles: 0,
-      dailyTokens: 0,
       requiredMissionTokens,
-      daysNeeded: 0,
-      resourceTokens,
-      totalResourceTokens,
-      doubloonPackCost
-    });
+      playDaysNeeded: 0,
+      weeksNeeded: 0,
+      reachDateIso: null,
+      surplusTokens,
+      shortfallTokens
+    };
   }
 
-  const battlePlan = holidayConvoyEvent.dailyBattleRewards.find((tier) => {
-    const daysNeeded = Math.ceil(requiredMissionTokens / tier.tokens);
-    return daysNeeded <= availableDays;
-  });
-
-  if (battlePlan !== undefined) {
-    return buildTokenGoalPlan({
-      status: 'playable',
-      targetTokens,
-      availableDays,
-      dailyBattles: battlePlan.battles,
-      dailyTokens: battlePlan.tokens,
+  const dailyTokens = calculateDailyTokens(battlesPerDay);
+  if (dailyTokens === 0) {
+    return {
+      status: 'short',
       requiredMissionTokens,
-      daysNeeded: Math.ceil(requiredMissionTokens / battlePlan.tokens),
-      resourceTokens,
-      totalResourceTokens,
-      doubloonPackCost
-    });
+      playDaysNeeded: 0,
+      weeksNeeded: 0,
+      reachDateIso: null,
+      surplusTokens,
+      shortfallTokens
+    };
   }
 
-  const maxBattlePlan = holidayConvoyEvent.dailyBattleRewards.at(-1);
-  const dailyBattles = maxBattlePlan?.battles ?? 0;
-  const dailyTokens = maxBattlePlan?.tokens ?? 0;
+  const playDaysNeeded = Math.ceil(requiredMissionTokens / dailyTokens);
+  const fits = playDaysNeeded <= effectivePlayDays;
+  const weeksNeeded = paceMode === 'perWeek' ? playDaysNeeded / daysPerWeek : 0;
+  const reachDateIso =
+    fits && paceMode === 'perWeek'
+      ? computeReachDateIso(playDaysNeeded, daysPerWeek, now)
+      : null;
 
-  return buildTokenGoalPlan({
-    status: 'impossible',
-    targetTokens,
-    availableDays,
-    dailyBattles,
-    dailyTokens,
+  return {
+    status: fits ? 'reachable' : 'short',
     requiredMissionTokens,
-    daysNeeded: availableDays,
-    resourceTokens,
-    totalResourceTokens,
-    doubloonPackCost
+    playDaysNeeded,
+    weeksNeeded,
+    reachDateIso,
+    surplusTokens,
+    shortfallTokens
+  };
+}
+
+export interface TimelinePoint {
+  dateIso: string;
+  playDaysElapsed: number;
+  cumulativeTokens: number;
+}
+
+/**
+ * Projects net tokens over the remaining event calendar, for charting.
+ *
+ * Point semantics: the first point sits on the reference start date with
+ * zero play days (resources are counted upfront since they are already
+ * owned); every later point represents the end of `c` elapsed calendar
+ * days. Weekly pacing assumes the first `daysPerWeek` days of each week
+ * are played, matching the reach-date projection. The final point always
+ * equals `projectHolidayConvoy(input).projectedTokens`.
+ */
+export function projectTokenTimeline(
+  input: ProjectionInput,
+  options: { sampleEveryDays?: number } = {}
+): TimelinePoint[] {
+  const sampleEveryDays = Math.max(1, options.sampleEveryDays ?? 7);
+  const availableDays = getDefaultAvailableDays(input.now);
+  const daysPerWeek = clampDaysPerWeek(input.daysPerWeek);
+  const startUtc = getReferenceStartUtc(input.now);
+  const dailyTokens = calculateDailyTokens(input.battlesPerDay);
+
+  const base = calculateHolidayConvoy({
+    dailyBattles: input.battlesPerDay,
+    daysPlayed: 0,
+    coal: input.coal,
+    steel: input.steel,
+    researchPoints: input.researchPoints,
+    doubloonPacks: input.doubloonPacks
   });
+
+  const effectivePlayDays =
+    input.paceMode === 'perWeek'
+      ? Math.min(availableDays, Math.floor((availableDays / 7) * daysPerWeek))
+      : clampWholeNumber(input.totalDays ?? 0, 0, availableDays);
+
+  const playDaysAfter = (elapsedDays: number): number => {
+    const uncapped =
+      input.paceMode === 'perWeek'
+        ? Math.floor(elapsedDays / 7) * daysPerWeek +
+          Math.min(elapsedDays % 7, daysPerWeek)
+        : elapsedDays;
+
+    return Math.min(effectivePlayDays, uncapped);
+  };
+
+  const pointAt = (elapsedDays: number): TimelinePoint => {
+    const playDaysElapsed = playDaysAfter(elapsedDays);
+    const dateOffset = Math.max(0, elapsedDays - 1);
+
+    return {
+      dateIso: new Date(startUtc + dateOffset * 86_400_000)
+        .toISOString()
+        .slice(0, 10),
+      playDaysElapsed,
+      cumulativeTokens: Math.max(
+        0,
+        base.totalResourceTokens +
+          dailyTokens * playDaysElapsed -
+          base.doubloonPackCost
+      )
+    };
+  };
+
+  if (availableDays === 0) {
+    return [pointAt(0)];
+  }
+
+  const points = [pointAt(0)];
+  for (
+    let elapsedDays = sampleEveryDays;
+    elapsedDays < availableDays;
+    elapsedDays += sampleEveryDays
+  ) {
+    points.push(pointAt(elapsedDays));
+  }
+  points.push(pointAt(availableDays));
+
+  return points;
+}
+
+function clampDaysPerWeek(value = 7): number {
+  return Math.min(Math.max(Math.floor(value), 1), 7);
+}
+
+function computeReachDateIso(
+  playDaysNeeded: number,
+  daysPerWeek: number,
+  now?: Date
+): string {
+  const calendarDaysNeeded =
+    Math.floor(playDaysNeeded / daysPerWeek) * 7 +
+    (playDaysNeeded % daysPerWeek);
+  const reachUtc =
+    getReferenceStartUtc(now) + (calendarDaysNeeded - 1) * 86_400_000;
+  return new Date(reachUtc).toISOString().slice(0, 10);
+}
+
+export function getReferenceStartUtc(now = new Date()): number {
+  const start = Date.UTC(
+    ...parseIsoDate(holidayConvoyEvent.earningPeriod.startsOn)
+  );
+  const today = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate()
+  );
+  return Math.max(start, today);
 }
 
 export function getDefaultAvailableDays(now = new Date()): number {
@@ -260,52 +412,6 @@ export function clampWholeNumber(
   max: number
 ): number {
   return Math.min(Math.max(Math.floor(value), min), max);
-}
-
-function buildTokenGoalPlan({
-  status,
-  targetTokens,
-  availableDays,
-  dailyBattles,
-  dailyTokens,
-  requiredMissionTokens,
-  daysNeeded,
-  resourceTokens,
-  totalResourceTokens,
-  doubloonPackCost
-}: {
-  status: TokenGoalStatus;
-  targetTokens: number;
-  availableDays: number;
-  dailyBattles: number;
-  dailyTokens: number;
-  requiredMissionTokens: number;
-  daysNeeded: number;
-  resourceTokens: Record<ResourceKind, number>;
-  totalResourceTokens: number;
-  doubloonPackCost: number;
-}): TokenGoalPlan {
-  const missionTokens = dailyTokens * daysNeeded;
-  const grossTokens = totalResourceTokens + missionTokens;
-  const remainingTokens = Math.max(0, grossTokens - doubloonPackCost);
-
-  return {
-    status,
-    targetTokens,
-    availableDays,
-    dailyBattles,
-    dailyTokens,
-    requiredMissionTokens,
-    missionTokens,
-    resourceTokens,
-    totalResourceTokens,
-    grossTokens,
-    doubloonPackCost,
-    remainingTokens,
-    leftoverTokens: Math.max(0, remainingTokens - targetTokens),
-    missingTokens: Math.max(0, targetTokens - remainingTokens),
-    daysNeeded
-  };
 }
 
 function parseIsoDate(value: string): [number, number, number] {

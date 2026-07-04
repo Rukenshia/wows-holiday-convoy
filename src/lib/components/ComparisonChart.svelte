@@ -1,0 +1,218 @@
+<script module lang="ts">
+  export interface ChartSeries {
+    id: string;
+    name: string;
+    color: string;
+    points: { dateIso: string; cumulativeTokens: number }[];
+  }
+
+  export interface GoalLine {
+    value: number;
+    label: string;
+    color: string;
+  }
+</script>
+
+<script lang="ts">
+  let {
+    series,
+    goalLines = []
+  }: {
+    series: ChartSeries[];
+    goalLines?: GoalLine[];
+  } = $props();
+
+  const width = 640;
+  const height = 300;
+  const inset = { top: 16, right: 16, bottom: 24, left: 56 };
+  const plotWidth = width - inset.left - inset.right;
+  const plotHeight = height - inset.top - inset.bottom;
+
+  let timeDomain = $derived.by(() => {
+    const times = series.flatMap((s) => s.points.map((p) => toUtc(p.dateIso)));
+    const min = Math.min(...times);
+    const max = Math.max(...times);
+    return { min, max: max > min ? max : min + 86_400_000 };
+  });
+
+  let maxTokens = $derived.by(() => {
+    const values = [
+      ...series.flatMap((s) => s.points.map((p) => p.cumulativeTokens)),
+      ...goalLines.map((line) => line.value)
+    ];
+    return niceCeil(Math.max(1, ...values));
+  });
+
+  let yTicks = $derived(
+    [0, 0.25, 0.5, 0.75, 1].map((fraction) => fraction * maxTokens)
+  );
+
+  const monthLabels = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec'
+  ];
+
+  let monthTicks = $derived.by(() => {
+    const ticks: { time: number; label: string }[] = [];
+    const start = new Date(timeDomain.min);
+    let year = start.getUTCFullYear();
+    let month = start.getUTCMonth() + 1;
+    while (Date.UTC(year, month, 1) <= timeDomain.max) {
+      ticks.push({
+        time: Date.UTC(year, month, 1),
+        label: monthLabels[((month % 12) + 12) % 12]
+      });
+      month += 1;
+      if (month === 12) {
+        month = 0;
+        year += 1;
+      }
+    }
+    return ticks;
+  });
+
+  function toUtc(dateIso: string): number {
+    const [year, month, day] = dateIso.split('-').map(Number);
+    return Date.UTC(year, month - 1, day);
+  }
+
+  function x(time: number): number {
+    return (
+      inset.left +
+      ((time - timeDomain.min) / (timeDomain.max - timeDomain.min)) * plotWidth
+    );
+  }
+
+  function y(tokens: number): number {
+    return inset.top + plotHeight - (tokens / maxTokens) * plotHeight;
+  }
+
+  function polylinePoints(s: ChartSeries): string {
+    return s.points
+      .map(
+        (p) =>
+          `${x(toUtc(p.dateIso)).toFixed(1)},${y(p.cumulativeTokens).toFixed(1)}`
+      )
+      .join(' ');
+  }
+
+  function niceCeil(value: number): number {
+    const magnitude = 10 ** Math.floor(Math.log10(value));
+    for (const factor of [1, 2, 2.5, 5, 10]) {
+      if (value <= factor * magnitude) {
+        return factor * magnitude;
+      }
+    }
+    return 10 * magnitude;
+  }
+
+  function formatCompact(value: number): string {
+    if (value >= 1000) {
+      const thousands = value / 1000;
+      return `${Number.isInteger(thousands) ? thousands : thousands.toFixed(1)}k`;
+    }
+    return `${value}`;
+  }
+</script>
+
+<div>
+  <svg
+    viewBox={`0 0 ${width} ${height}`}
+    class="h-auto w-full"
+    role="img"
+    aria-label="Projected tokens over the event for each plan"
+  >
+    {#each yTicks as tick (tick)}
+      <line
+        x1={inset.left}
+        x2={width - inset.right}
+        y1={y(tick)}
+        y2={y(tick)}
+        stroke="rgba(255,255,255,0.08)"
+      />
+      <text
+        x={inset.left - 8}
+        y={y(tick) + 4}
+        text-anchor="end"
+        font-size="11"
+        fill="rgb(207 250 254 / 0.55)"
+      >
+        {formatCompact(tick)}
+      </text>
+    {/each}
+
+    {#each monthTicks as tick (tick.time)}
+      <text
+        x={x(tick.time)}
+        y={height - 6}
+        text-anchor="middle"
+        font-size="11"
+        fill="rgb(207 250 254 / 0.55)"
+      >
+        {tick.label}
+      </text>
+    {/each}
+
+    {#each goalLines as line (line.label)}
+      <line
+        x1={inset.left}
+        x2={width - inset.right}
+        y1={y(line.value)}
+        y2={y(line.value)}
+        stroke={line.color}
+        stroke-dasharray="4 4"
+        opacity="0.7"
+      />
+      <text
+        x={width - inset.right}
+        y={y(line.value) - 5}
+        text-anchor="end"
+        font-size="11"
+        fill={line.color}
+        opacity="0.85"
+      >
+        {line.label}
+      </text>
+    {/each}
+
+    {#each series as s (s.id)}
+      <polyline
+        points={polylinePoints(s)}
+        fill="none"
+        stroke={s.color}
+        stroke-width="2"
+        stroke-linejoin="round"
+      />
+      {#if s.points.length > 0}
+        <circle
+          cx={x(toUtc(s.points[s.points.length - 1].dateIso))}
+          cy={y(s.points[s.points.length - 1].cumulativeTokens)}
+          r="3"
+          fill={s.color}
+        />
+      {/if}
+    {/each}
+  </svg>
+
+  <div class="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+    {#each series as s (s.id)}
+      <span class="flex items-center gap-2 text-sm text-cyan-50/75">
+        <span
+          class="inline-block h-2.5 w-2.5 rounded-full"
+          style={`background-color: ${s.color};`}
+        ></span>
+        {s.name}
+      </span>
+    {/each}
+  </div>
+</div>

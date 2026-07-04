@@ -24,12 +24,10 @@ export interface DoubloonPackOffer {
   tokenCost: number;
 }
 
-const earningYear = 2026;
-
 export const holidayConvoyEvent = {
   earningPeriod: {
-    startsOn: `${earningYear}-08-01`,
-    endsOn: `${earningYear}-12-31`
+    startsOn: '2026-08-12',
+    endsOn: '2027-01-31'
   },
   dailyBattleRewards: [
     { battles: 1, tokens: 300 },

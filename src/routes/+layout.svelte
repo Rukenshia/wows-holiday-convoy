@@ -26,12 +26,12 @@
         <h1
           class="heading text-4xl font-bold uppercase tracking-normal text-white drop-shadow-2xl sm:text-6xl"
         >
-          Holiday Convoy
+          Lemming Train
         </h1>
         <p
           class="heading mt-2 text-lg text-cyan-50/80 drop-shadow-xl sm:text-2xl"
         >
-          Plan your World of Warships token route
+          Calculate rewards for the Holiday Convoy event
         </p>
       </header>
 
