@@ -5,8 +5,6 @@
   import { getDefaultAvailableDays } from '$lib/calculator/tokens';
 
   const period = holidayConvoyEvent.earningPeriod;
-  const rewards = holidayConvoyEvent.dailyBattleRewards;
-  const maxReward = rewards.at(-1);
 
   function parseIsoDate(value: string): number {
     const [year, month, day] = value.split('-').map(Number);
@@ -87,14 +85,7 @@
     <ul class="mt-4 space-y-2.5 text-sm text-cyan-50/75">
       <li class="flex gap-2">
         <span class="text-cyan-200">1.</span>
-        <span>
-          Play battles for mission tokens — {rewards
-            .map(
-              (tier) =>
-                `${tier.battles === maxReward?.battles ? `${tier.battles}+` : tier.battles}/day → ${formatNumber(tier.tokens)}`
-            )
-            .join(', ')}. Rewards cap at {maxReward?.battles}+ battles a day.
-        </span>
+        <span> Play battles for tokens </span>
       </li>
       <li class="flex gap-2">
         <span class="text-cyan-200">2.</span>

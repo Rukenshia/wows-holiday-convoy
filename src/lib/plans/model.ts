@@ -4,6 +4,7 @@ import {
   getDefaultAvailableDays,
   type ProjectionInput
 } from '$lib/calculator/tokens';
+import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 
 export type PaceMode = 'perWeek' | 'total';
 export type BattleStyle = 'casual' | 'steady' | 'max';
@@ -19,6 +20,7 @@ export interface PlanInputs {
   researchPoints: number;
   includeDoubloonPacks: boolean;
   doubloonPacks: number;
+  selectedShipIds: number[];
 }
 
 export interface Plan extends PlanInputs {
@@ -32,8 +34,8 @@ export interface TokenGoal {
   targetTokens: number;
 }
 
-export interface StoredPlansV2 {
-  version: 2;
+export interface StoredPlansV3 {
+  version: 3;
   activeId: string;
   goal: TokenGoal;
   plans: Plan[];
@@ -65,7 +67,8 @@ export function defaultPlanInputs(now?: Date): PlanInputs {
     steel: 0,
     researchPoints: 0,
     includeDoubloonPacks: false,
-    doubloonPacks: 0
+    doubloonPacks: 0,
+    selectedShipIds: []
   };
 }
 
@@ -108,6 +111,7 @@ export function toProjectionInput(
     steel: plan.steel,
     researchPoints: plan.researchPoints,
     doubloonPacks: plan.includeDoubloonPacks ? plan.doubloonPacks : 0,
+    selectedShipIds: plan.selectedShipIds,
     targetTokens: goal.enabled ? goal.targetTokens : undefined
   };
 }
@@ -117,7 +121,7 @@ export function serializePlans(
   activeId: string,
   goal: TokenGoal
 ): string {
-  const payload: StoredPlansV2 = { version: 2, activeId, goal, plans };
+  const payload: StoredPlansV3 = { version: 3, activeId, goal, plans };
   return JSON.stringify(payload);
 }
 
@@ -138,7 +142,7 @@ export function parseStoredPlans(
   if (
     typeof payload !== 'object' ||
     payload === null ||
-    ![1, 2].includes((payload as { version?: unknown }).version as number) ||
+    ![1, 2, 3].includes((payload as { version?: unknown }).version as number) ||
     !Array.isArray((payload as { plans?: unknown }).plans)
   ) {
     return null;
@@ -148,7 +152,7 @@ export function parseStoredPlans(
     activeId?: unknown;
     goal?: unknown;
     plans: unknown[];
-    version: 1 | 2;
+    version: 1 | 2 | 3;
   };
   const plans: Plan[] = [];
   for (const candidate of stored.plans) {
@@ -168,7 +172,7 @@ export function parseStoredPlans(
     : plans[0].id;
 
   const goal =
-    stored.version === 2
+    stored.version >= 2
       ? sanitizeTokenGoal(stored.goal)
       : migrateTokenGoal(stored.plans, activeId);
 
@@ -213,8 +217,29 @@ export function sanitizePlan(value: unknown): Plan | null {
       0,
       holidayConvoyEvent.doubloonPacks.length,
       0
-    )
+    ),
+    selectedShipIds: sanitizeSelectedShipIds(raw.selectedShipIds)
   };
+}
+
+export function sanitizeSelectedShipIds(value: unknown): number[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const offerIds = new Set(shipShopOffers.map((offer) => offer.id));
+  const selected = new Set<number>();
+  for (const candidate of value) {
+    if (
+      typeof candidate === 'number' &&
+      Number.isInteger(candidate) &&
+      offerIds.has(candidate)
+    ) {
+      selected.add(candidate);
+    }
+  }
+
+  return [...selected];
 }
 
 export function sanitizeTokenGoal(value: unknown): TokenGoal {

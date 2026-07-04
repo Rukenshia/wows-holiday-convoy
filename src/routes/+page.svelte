@@ -4,11 +4,16 @@
   import coalIcon from '$lib/assets/coal.svg';
   import steelIcon from '$lib/assets/steel.svg';
   import researchPointsIcon from '$lib/assets/research_points.svg';
+  import dubloonIcon from '$lib/assets/dubloon.svg';
   import Box from '$lib/components/Box.svelte';
   import CurrencyInput from '$lib/components/CurrencyInput.svelte';
   import EventCountdown from '$lib/components/EventCountdown.svelte';
+  import ImportPlanModal from '$lib/components/ImportPlanModal.svelte';
   import PlanDock from '$lib/components/PlanDock.svelte';
+  import PurchaseToggle from '$lib/components/PurchaseToggle.svelte';
   import ResourceToggle from '$lib/components/ResourceToggle.svelte';
+  import ShareLinkModal from '$lib/components/ShareLinkModal.svelte';
+  import ShipPurchaseToggle from '$lib/components/ShipPurchaseToggle.svelte';
   import Title from '$lib/components/Title.svelte';
   import { earningDays, holidayConvoyEvent } from '$lib/calculator/event';
   import { formatNumber } from '$lib/calculator/format';
@@ -17,11 +22,17 @@
     projectHolidayConvoy
   } from '$lib/calculator/tokens';
   import {
+    createPlan,
+    nextColorIndex,
     planColor,
     toProjectionInput,
-    type BattleStyle
+    type BattleStyle,
+    type PlanInputs
   } from '$lib/plans/model';
+  import { decodeSharedPlan } from '$lib/plans/share';
+  import { shareUi } from '$lib/plans/share-ui.svelte';
   import { planStore } from '$lib/plans/store.svelte';
+  import { shipShopOffers } from '$lib/shop/generated-ship-offers';
   import {
     battlePeriodOptions,
     cleanWargamingAuthUrl,
@@ -61,6 +72,9 @@
   let isFetchingBattleAverage = $state(false);
   let showAccountSettings = $state(false);
   let mobileDockOpen = $state(false);
+  let sharedPlanPreview = $state<{ name: string; inputs: PlanInputs } | null>(
+    null
+  );
 
   let plan = $derived(planStore.active);
   let projection = $derived(
@@ -69,6 +83,10 @@
 
   $effect(() => {
     planStore.persist();
+  });
+
+  $effect(() => {
+    plan.includeDoubloonPacks = plan.doubloonPacks > 0;
   });
 
   const connectedAccountName = $derived(
@@ -80,6 +98,7 @@
   onMount(() => {
     planStore.load();
     selectedRealm = readStoredRealm();
+    handleSharedPlanFromHref();
     const returnedSession = parseWargamingSessionFromHref(window.location.href);
 
     if (returnedSession !== null) {
@@ -97,6 +116,38 @@
 
     clearSession();
   });
+
+  function handleSharedPlanFromHref(): void {
+    const url = new URL(window.location.href);
+    const shared = url.searchParams.get('shared');
+    if (shared === null) {
+      return;
+    }
+
+    url.searchParams.delete('shared');
+    window.history.replaceState({}, '', url.toString());
+
+    sharedPlanPreview = decodeSharedPlan(shared);
+  }
+
+  function importSharedPlan(): void {
+    if (sharedPlanPreview === null || !planStore.canAdd) {
+      return;
+    }
+
+    const imported = createPlan(
+      sharedPlanPreview.name,
+      nextColorIndex(planStore.plans),
+      sharedPlanPreview.inputs
+    );
+    planStore.plans.push(imported);
+    planStore.setActive(imported.id);
+    sharedPlanPreview = null;
+  }
+
+  function dismissSharedPlan(): void {
+    sharedPlanPreview = null;
+  }
 
   function toggleWargamingConnect(): void {
     isChoosingRealm = !isChoosingRealm;
@@ -161,6 +212,18 @@
     const preset = battleStyles.find((option) => option.id === style);
     if (preset !== undefined) {
       planStore.active.dailyBattles = preset.battles;
+    }
+  }
+
+  function toggleShipPurchase(shipId: number): void {
+    if (planStore.active.selectedShipIds.includes(shipId)) {
+      planStore.active.selectedShipIds =
+        planStore.active.selectedShipIds.filter((id) => id !== shipId);
+    } else {
+      planStore.active.selectedShipIds = [
+        ...planStore.active.selectedShipIds,
+        shipId
+      ];
     }
   }
 
@@ -245,7 +308,7 @@
   }
 
   function dailyTokenPayoff(battles: number): string {
-    return `${formatNumber(calculateDailyTokens(battles))} tokens/day`;
+    return `${formatNumber(calculateDailyTokens(battles))} tokens`;
   }
 
   function mobileGoalLabel(): string {
@@ -282,7 +345,7 @@
           <Title size="text-2xl sm:text-3xl">
             How much will you play?
             {#snippet subtitle()}
-              Your daily battles and play days drive mission tokens.
+              Your daily battles and play days drive tokens.
             {/snippet}
           </Title>
         </div>
@@ -457,17 +520,17 @@
                 {/each}
               </div>
               <span class="mt-1 block text-sm text-cyan-50/55">
-                Days per week you'll actually play.
+                Days per week you'll play.
               </span>
             {:else}
               <CurrencyInput
                 id="total-days"
-                label="Total play-days"
+                label="Total days"
                 bind:value={plan.totalDays}
                 min={0}
                 step={1}
                 max={earningDays}
-                help={`Up to ${formatNumber(earningDays)} earning days remain.`}
+                help={`Up to ${formatNumber(earningDays)} earning days remain until the event ends.`}
                 hideLabel
               />
             {/if}
@@ -543,41 +606,43 @@
           <Title size="text-2xl sm:text-3xl">
             What will you buy?
             {#snippet subtitle()}
-              Account for doubloon packs only if you plan to buy them.
+              Spend tokens on doubloon packs and other purchases.
             {/snippet}
           </Title>
         </div>
 
-        <div class="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <label class="flex items-start gap-3 text-cyan-50">
-            <input
-              type="checkbox"
-              bind:checked={plan.includeDoubloonPacks}
-              class="mt-1 h-4 w-4 accent-cyan-200"
-            />
-            <span>
-              <span class="font-semibold">I want to buy doubloon packs</span>
-              <span class="block text-sm text-cyan-50/60">
-                Each pack costs {formatNumber(
-                  holidayConvoyEvent.doubloonPackTokenCost
-                )} tokens.
-              </span>
-            </span>
-          </label>
-
-          {#if plan.includeDoubloonPacks}
-            <div transition:slide={{ duration: 200 }}>
-              <CurrencyInput
-                id="doubloon-packs"
-                label="Doubloon packs"
-                bind:value={plan.doubloonPacks}
-                min={0}
-                step={1}
-                max={holidayConvoyEvent.doubloonPacks.length}
-                help={`${holidayConvoyEvent.doubloonPacks.length} packs are configured for this event.`}
+        {#if shipShopOffers.length > 0}
+          <div class="mt-5 grid grid-cols-1 gap-3 xl:grid-cols-2">
+            {#each shipShopOffers as offer (offer.id)}
+              <ShipPurchaseToggle
+                {offer}
+                selected={plan.selectedShipIds.includes(offer.id)}
+                onToggle={() => toggleShipPurchase(offer.id)}
               />
-            </div>
-          {/if}
+            {/each}
+          </div>
+        {/if}
+
+        <div class="mt-5 overflow-hidden border border-white/15">
+          <div
+            class="heading hidden grid-cols-[minmax(11rem,1.1fr)_minmax(9rem,0.8fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)] gap-4 border-b border-white/15 bg-white/[0.04] px-5 py-3 text-xs font-semibold uppercase text-cyan-100/65 sm:grid"
+          >
+            <span>Item</span>
+            <span>Cost</span>
+            <span>Amount</span>
+            <span>Tokens</span>
+          </div>
+          <PurchaseToggle
+            id="doubloon-packs"
+            icon={dubloonIcon}
+            label="Doubloon pack"
+            unit="pack"
+            inputLabel="Doubloon packs"
+            help={`${holidayConvoyEvent.doubloonPacks.length} packs are configured for this event.`}
+            tokenCost={holidayConvoyEvent.doubloonPackTokenCost}
+            max={holidayConvoyEvent.doubloonPacks.length}
+            bind:value={plan.doubloonPacks}
+          />
         </div>
       </Box>
     </section>
@@ -652,4 +717,18 @@
       </div>
     </div>
   </div>
+{/if}
+
+{#if sharedPlanPreview !== null}
+  <ImportPlanModal
+    name={sharedPlanPreview.name}
+    inputs={sharedPlanPreview.inputs}
+    canAdd={planStore.canAdd}
+    onImport={importSharedPlan}
+    onDismiss={dismissSharedPlan}
+  />
+{/if}
+
+{#if shareUi.plan !== null}
+  <ShareLinkModal plan={shareUi.plan} onClose={() => shareUi.close()} />
 {/if}

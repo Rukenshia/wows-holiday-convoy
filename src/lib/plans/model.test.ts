@@ -9,6 +9,7 @@ import {
   planColor,
   planPalette,
   sanitizePlan,
+  sanitizeSelectedShipIds,
   sanitizeTokenGoal,
   serializePlans,
   toProjectionInput,
@@ -36,7 +37,8 @@ describe('plan defaults', () => {
       steel: 0,
       researchPoints: 0,
       includeDoubloonPacks: false,
-      doubloonPacks: 0
+      doubloonPacks: 0,
+      selectedShipIds: []
     });
   });
 
@@ -68,13 +70,15 @@ describe('projection input mapping', () => {
     const plan = makePlan({
       dailyBattles: 3,
       includeDoubloonPacks: false,
-      doubloonPacks: 3
+      doubloonPacks: 3,
+      selectedShipIds: [3248404240]
     });
 
     const input = toProjectionInput(plan);
     expect(input.battlesPerDay).toBe(3);
     expect(input.targetTokens).toBeUndefined();
     expect(input.doubloonPacks).toBe(0);
+    expect(input.selectedShipIds).toEqual([3248404240]);
   });
 
   it('passes goal and packs through when enabled', () => {
@@ -107,7 +111,7 @@ describe('plan storage', () => {
   it('rejects missing, corrupt, and unversioned payloads', () => {
     expect(parseStoredPlans(null)).toBeNull();
     expect(parseStoredPlans('not json')).toBeNull();
-    expect(parseStoredPlans('{"version":3,"plans":[]}')).toBeNull();
+    expect(parseStoredPlans('{"version":4,"plans":[]}')).toBeNull();
     expect(
       parseStoredPlans('{"version":1,"activeId":"x","plans":[]}')
     ).toBeNull();
@@ -141,6 +145,21 @@ describe('plan storage', () => {
     expect(parsed?.goal).toEqual({ enabled: true, targetTokens: 88000 });
   });
 
+  it('migrates v2 plans with no selected ships', () => {
+    const plan = makePlan();
+    const oldPlan = { ...plan } as Record<string, unknown>;
+    delete oldPlan.selectedShipIds;
+    const raw = JSON.stringify({
+      version: 2,
+      activeId: plan.id,
+      goal: defaultTokenGoal(),
+      plans: [oldPlan]
+    });
+
+    const parsed = parseStoredPlans(raw);
+    expect(parsed?.plans[0].selectedShipIds).toEqual([]);
+  });
+
   it('sanitizes out-of-range and malformed plan fields', () => {
     const sanitized = sanitizePlan({
       ...makePlan(),
@@ -151,7 +170,8 @@ describe('plan storage', () => {
       coal: -100,
       paceMode: 'weird',
       battleStyle: 'nope',
-      colorIndex: -3
+      colorIndex: -3,
+      selectedShipIds: [3248404240, 3248404240, 123]
     });
 
     expect(sanitized).not.toBeNull();
@@ -163,6 +183,13 @@ describe('plan storage', () => {
     expect(sanitized?.paceMode).toBe('perWeek');
     expect(sanitized?.battleStyle).toBe('max');
     expect(sanitized?.colorIndex).toBe(0);
+    expect(sanitized?.selectedShipIds).toEqual([3248404240]);
+  });
+
+  it('sanitizes stale selected ship ids', () => {
+    expect(
+      sanitizeSelectedShipIds([3248404240, 123, '3248404240', 3256759600])
+    ).toEqual([3248404240, 3256759600]);
   });
 
   it('rejects plans without a usable id or name', () => {

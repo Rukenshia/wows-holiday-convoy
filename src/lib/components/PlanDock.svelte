@@ -140,6 +140,7 @@
         missionTokens={activeProjection.missionTokens}
         resourceTokens={activeProjection.resourceTokens}
         doubloonPackCost={activeProjection.doubloonPackCost}
+        shipPurchaseCost={activeProjection.shipPurchaseCost}
         net={activeProjection.projectedTokens}
         netLabel="Projected tokens"
       />

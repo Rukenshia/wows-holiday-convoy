@@ -2,6 +2,7 @@
   import coalIcon from '$lib/assets/coal.svg';
   import steelIcon from '$lib/assets/steel.svg';
   import researchPointsIcon from '$lib/assets/research_points.svg';
+  import dubloonIcon from '$lib/assets/dubloon.svg';
   import { formatNumber } from '$lib/calculator/format';
   import type { ResourceKind } from '$lib/calculator/event';
 
@@ -9,12 +10,14 @@
     missionTokens,
     resourceTokens,
     doubloonPackCost = 0,
+    shipPurchaseCost = 0,
     net,
     netLabel = 'Tokens available'
   }: {
     missionTokens: number;
     resourceTokens: Record<ResourceKind, number>;
     doubloonPackCost?: number;
+    shipPurchaseCost?: number;
     net: number;
     netLabel?: string;
   } = $props();
@@ -117,8 +120,20 @@
         <div
           class="flex items-center justify-between gap-3 border-t border-white/10 pt-2.5 text-amber-100/80"
         >
-          <dt>Doubloon packs</dt>
+          <dt class="flex items-center gap-2">
+            <img src={dubloonIcon} alt="" class="h-4 w-4 object-contain" />
+            Doubloon packs
+          </dt>
           <dd class="font-semibold">&minus;{formatNumber(doubloonPackCost)}</dd>
+        </div>
+      {/if}
+
+      {#if shipPurchaseCost > 0}
+        <div
+          class="flex items-center justify-between gap-3 border-t border-white/10 pt-2.5 text-amber-100/80"
+        >
+          <dt>Ships</dt>
+          <dd class="font-semibold">&minus;{formatNumber(shipPurchaseCost)}</dd>
         </div>
       {/if}
 

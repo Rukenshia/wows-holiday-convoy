@@ -4,6 +4,7 @@ import {
   type ResourceConversion,
   type ResourceKind
 } from './event';
+import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 
 export interface CalculatorInput {
   dailyBattles: number;
@@ -12,6 +13,7 @@ export interface CalculatorInput {
   steel: number;
   researchPoints: number;
   doubloonPacks: number;
+  selectedShipIds?: readonly number[];
 }
 
 export interface CalculatorResult {
@@ -20,6 +22,7 @@ export interface CalculatorResult {
   totalResourceTokens: number;
   grossTokens: number;
   doubloonPackCost: number;
+  shipPurchaseCost: number;
   remainingTokens: number;
   leftoverCredits: number;
 }
@@ -33,6 +36,7 @@ export interface ProjectionInput {
   steel: number;
   researchPoints: number;
   doubloonPacks: number;
+  selectedShipIds?: readonly number[];
   targetTokens?: number;
   now?: Date;
 }
@@ -56,6 +60,7 @@ export interface ProjectionResult {
   totalResourceTokens: number;
   grossTokens: number;
   doubloonPackCost: number;
+  shipPurchaseCost: number;
   projectedTokens: number;
   leftoverCredits: number;
   goal: GoalProjection | null;
@@ -67,7 +72,8 @@ export const defaultCalculatorInput: CalculatorInput = {
   coal: 0,
   steel: 0,
   researchPoints: 0,
-  doubloonPacks: 0
+  doubloonPacks: 0,
+  selectedShipIds: []
 };
 
 export function calculateDailyTokens(dailyBattles: number): number {
@@ -137,7 +143,13 @@ export function calculateHolidayConvoy(
       0,
       holidayConvoyEvent.doubloonPacks.length
     ) * holidayConvoyEvent.doubloonPackTokenCost;
-  const remainingTokens = Math.max(0, grossTokens - doubloonPackCost);
+  const shipPurchaseCost = calculateShipPurchaseCost(
+    input.selectedShipIds ?? []
+  );
+  const remainingTokens = Math.max(
+    0,
+    grossTokens - doubloonPackCost - shipPurchaseCost
+  );
 
   return {
     missionTokens,
@@ -145,9 +157,20 @@ export function calculateHolidayConvoy(
     totalResourceTokens,
     grossTokens,
     doubloonPackCost,
+    shipPurchaseCost,
     remainingTokens,
     leftoverCredits: remainingTokens * holidayConvoyEvent.leftoverCreditRate
   };
+}
+
+export function calculateShipPurchaseCost(
+  selectedShipIds: readonly number[]
+): number {
+  const selected = new Set(selectedShipIds);
+  return shipShopOffers.reduce(
+    (total, offer) => total + (selected.has(offer.id) ? offer.tokenCost : 0),
+    0
+  );
 }
 
 export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
@@ -165,7 +188,8 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
     coal: input.coal,
     steel: input.steel,
     researchPoints: input.researchPoints,
-    doubloonPacks: input.doubloonPacks
+    doubloonPacks: input.doubloonPacks,
+    selectedShipIds: input.selectedShipIds ?? []
   });
 
   const goal =
@@ -178,7 +202,8 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
           daysPerWeek,
           effectivePlayDays,
           totalResourceTokens: projection.totalResourceTokens,
-          doubloonPackCost: projection.doubloonPackCost,
+          purchaseCost:
+            projection.doubloonPackCost + projection.shipPurchaseCost,
           projectedTokens: projection.remainingTokens,
           now: input.now
         });
@@ -190,6 +215,7 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
     totalResourceTokens: projection.totalResourceTokens,
     grossTokens: projection.grossTokens,
     doubloonPackCost: projection.doubloonPackCost,
+    shipPurchaseCost: projection.shipPurchaseCost,
     projectedTokens: projection.remainingTokens,
     leftoverCredits: projection.leftoverCredits,
     goal
@@ -203,7 +229,7 @@ function projectGoal({
   daysPerWeek,
   effectivePlayDays,
   totalResourceTokens,
-  doubloonPackCost,
+  purchaseCost,
   projectedTokens,
   now
 }: {
@@ -213,13 +239,13 @@ function projectGoal({
   daysPerWeek: number;
   effectivePlayDays: number;
   totalResourceTokens: number;
-  doubloonPackCost: number;
+  purchaseCost: number;
   projectedTokens: number;
   now?: Date;
 }): GoalProjection {
   const requiredMissionTokens = Math.max(
     0,
-    targetTokens + doubloonPackCost - totalResourceTokens
+    targetTokens + purchaseCost - totalResourceTokens
   );
   const surplusTokens = Math.max(0, projectedTokens - targetTokens);
   const shortfallTokens = Math.max(0, targetTokens - projectedTokens);
@@ -376,7 +402,8 @@ export function projectTokenTimeline(
     coal: input.coal,
     steel: input.steel,
     researchPoints: input.researchPoints,
-    doubloonPacks: input.doubloonPacks
+    doubloonPacks: input.doubloonPacks,
+    selectedShipIds: input.selectedShipIds ?? []
   });
 
   const effectivePlayDays =
@@ -407,7 +434,8 @@ export function projectTokenTimeline(
         0,
         base.totalResourceTokens +
           dailyTokens * playDaysElapsed -
-          base.doubloonPackCost
+          base.doubloonPackCost -
+          base.shipPurchaseCost
       )
     };
   };

@@ -20,7 +20,7 @@ describe('holiday convoy event constants', () => {
   });
 });
 
-describe('daily mission tokens', () => {
+describe('daily tokens', () => {
   it('uses the highest reached battle threshold', () => {
     expect(calculateDailyTokens(0)).toBe(0);
     expect(calculateDailyTokens(1)).toBe(300);
@@ -90,6 +90,22 @@ describe('full calculator', () => {
     expect(result.doubloonPackCost).toBe(9000);
     expect(result.remainingTokens).toBe(0);
     expect(result.leftoverCredits).toBe(0);
+  });
+
+  it('subtracts selected ship purchases from remaining tokens', () => {
+    const result = calculateHolidayConvoy({
+      dailyBattles: 5,
+      daysPlayed: 20,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 0,
+      selectedShipIds: [3248404240]
+    });
+
+    expect(result.missionTokens).toBe(24000);
+    expect(result.shipPurchaseCost).toBe(12000);
+    expect(result.remainingTokens).toBe(12000);
   });
 });
 
@@ -256,7 +272,26 @@ describe('token projection', () => {
     expect(result.goal?.playDaysNeeded).toBe(90);
   });
 
-  it('is short when the pace earns no mission tokens', () => {
+  it('adds selected ship spending to what the goal needs from missions', () => {
+    const result = projectHolidayConvoy({
+      battlesPerDay: 3,
+      paceMode: 'total',
+      totalDays: 120,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 0,
+      selectedShipIds: [3248404240],
+      targetTokens: 54000,
+      now: beforeEvent
+    });
+
+    expect(result.shipPurchaseCost).toBe(12000);
+    expect(result.goal?.requiredMissionTokens).toBe(66000);
+    expect(result.goal?.playDaysNeeded).toBe(95);
+  });
+
+  it('is short when the pace earns no tokens', () => {
     const result = projectHolidayConvoy({
       battlesPerDay: 0,
       paceMode: 'perWeek',

@@ -5,6 +5,7 @@
     ProjectionResult
   } from '$lib/calculator/tokens';
   import { planColor, type Plan } from '$lib/plans/model';
+  import { shareUi } from '$lib/plans/share-ui.svelte';
   import { planStore } from '$lib/plans/store.svelte';
 
   let {
@@ -60,7 +61,7 @@
       if (goal.reachDateIso !== null) {
         return `Goal by ${formatReachDate(goal.reachDateIso)}${surplus}`;
       }
-      return `Goal in ${formatNumber(goal.playDaysNeeded)} play-days${surplus}`;
+      return `Goal in ${formatNumber(goal.playDaysNeeded)} days${surplus}`;
     }
     return `${formatNumber(goal.shortfallTokens)} short${adviceText()}`;
   });
@@ -89,7 +90,15 @@
     onSelect?.();
   }
 
-  function startRename(): void {
+  function onCardKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      select();
+    }
+  }
+
+  function startRename(event: MouseEvent): void {
+    event.stopPropagation();
     confirmingDelete = false;
     draftName = plan.name;
     renaming = true;
@@ -115,6 +124,11 @@
     planStore.duplicate(plan.id);
   }
 
+  function share(): void {
+    confirmingDelete = false;
+    shareUi.open(plan);
+  }
+
   function remove(): void {
     if (confirmingDelete) {
       planStore.remove(plan.id);
@@ -132,6 +146,13 @@
   let battlesLabel = $derived(
     plan.dailyBattles >= 5 ? '5+' : `${plan.dailyBattles}`
   );
+  let selectedShipsLabel = $derived(
+    plan.selectedShipIds.length === 0
+      ? ''
+      : ` · ${formatNumber(plan.selectedShipIds.length)} ship${
+          plan.selectedShipIds.length === 1 ? '' : 's'
+        }`
+  );
 </script>
 
 <div
@@ -141,7 +162,13 @@
       : 'border-white/15 bg-slate-950/35 hover:bg-white/5'
   }`}
 >
-  <button type="button" class="w-full px-3 py-2.5 text-left" onclick={select}>
+  <div
+    role="button"
+    tabindex="0"
+    class="w-full cursor-pointer px-3 py-2.5 text-left"
+    onclick={select}
+    onkeydown={onCardKeydown}
+  >
     <div class="flex items-baseline justify-between gap-3">
       <span
         class="heading flex min-w-0 items-center gap-2 text-sm font-semibold uppercase text-cyan-50"
@@ -164,6 +191,28 @@
           />
         {:else}
           <span class="truncate">{plan.name}</span>
+          {#if active}
+            <button
+              type="button"
+              class="shrink-0 text-cyan-50/50 transition hover:text-cyan-50"
+              onclick={startRename}
+              aria-label="Rename plan"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                class="h-3.5 w-3.5"
+              >
+                <path
+                  d="M17.414 2.586a2 2 0 0 0-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 0 0 0-2.828Z"
+                />
+                <path
+                  d="M2 6a2 2 0 0 1 2-2h4a1 1 0 0 1 0 2H4v10h10v-4a1 1 0 1 1 2 0v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6Z"
+                />
+              </svg>
+            </button>
+          {/if}
         {/if}
       </span>
       <span class="shrink-0 text-lg font-bold text-white">
@@ -192,19 +241,13 @@
     {/if}
 
     <div class="mt-1.5 text-xs text-cyan-50/50">
-      {battlesLabel} battles/day · {formatNumber(projection.effectivePlayDays)} play-days
+      {battlesLabel} battles/day · {formatNumber(projection.effectivePlayDays)} days
+      {selectedShipsLabel}
     </div>
-  </button>
+  </div>
 
   {#if active}
     <div class="flex gap-1.5 border-t border-white/10 px-3 py-2">
-      <button
-        type="button"
-        class="heading px-1.5 py-0.5 text-[0.65rem] font-semibold uppercase text-cyan-50/60 transition hover:bg-white/10 hover:text-cyan-50"
-        onclick={startRename}
-      >
-        Rename
-      </button>
       {#if planStore.canAdd}
         <button
           type="button"
@@ -214,6 +257,13 @@
           Duplicate
         </button>
       {/if}
+      <button
+        type="button"
+        class="heading px-1.5 py-0.5 text-[0.65rem] font-semibold uppercase text-cyan-50/60 transition hover:bg-white/10 hover:text-cyan-50"
+        onclick={share}
+      >
+        Share
+      </button>
       {#if planStore.canDelete}
         <button
           type="button"
