@@ -3,14 +3,12 @@ import { earningDays } from '$lib/calculator/event';
 import {
   createPlan,
   defaultPlanInputs,
-  defaultTokenGoal,
   nextColorIndex,
   parseStoredPlans,
   planColor,
   planPalette,
   sanitizePlan,
   sanitizeSelectedShipIds,
-  sanitizeTokenGoal,
   serializePlans,
   toProjectionInput,
   type Plan
@@ -76,22 +74,17 @@ describe('projection input mapping', () => {
 
     const input = toProjectionInput(plan);
     expect(input.battlesPerDay).toBe(3);
-    expect(input.targetTokens).toBeUndefined();
     expect(input.doubloonPacks).toBe(0);
     expect(input.selectedShipIds).toEqual([3248404240]);
   });
 
-  it('passes goal and packs through when enabled', () => {
+  it('passes selected packs through when enabled', () => {
     const plan = makePlan({
       includeDoubloonPacks: true,
       doubloonPacks: 2
     });
 
-    const input = toProjectionInput(plan, {
-      enabled: true,
-      targetTokens: 20000
-    });
-    expect(input.targetTokens).toBe(20000);
+    const input = toProjectionInput(plan);
     expect(input.doubloonPacks).toBe(2);
   });
 });
@@ -99,13 +92,11 @@ describe('projection input mapping', () => {
 describe('plan storage', () => {
   it('round-trips plans and the active id', () => {
     const plans = [makePlan(), makePlan({ name: 'Aggressive', colorIndex: 1 })];
-    const goal = { enabled: true, targetTokens: 72000 };
-    const raw = serializePlans(plans, plans[1].id, goal);
+    const raw = serializePlans(plans, plans[1].id);
 
     const parsed = parseStoredPlans(raw);
     expect(parsed?.plans).toEqual(plans);
     expect(parsed?.activeId).toBe(plans[1].id);
-    expect(parsed?.goal).toEqual(goal);
   });
 
   it('rejects missing, corrupt, and unversioned payloads', () => {
@@ -122,27 +113,9 @@ describe('plan storage', () => {
 
   it('falls back to the first plan when the active id is unknown', () => {
     const plans = [makePlan(), makePlan({ name: 'Other' })];
-    const parsed = parseStoredPlans(
-      serializePlans(plans, 'missing-id', defaultTokenGoal())
-    );
+    const parsed = parseStoredPlans(serializePlans(plans, 'missing-id'));
 
     expect(parsed?.activeId).toBe(plans[0].id);
-  });
-
-  it('migrates old plan-specific goals to one global goal', () => {
-    const plans = [
-      { ...makePlan(), includeGoal: false, targetTokens: 54000 },
-      {
-        ...makePlan({ id: 'active', name: 'Active' }),
-        includeGoal: true,
-        targetTokens: 88000
-      }
-    ];
-    const raw = JSON.stringify({ version: 1, activeId: 'active', plans });
-
-    const parsed = parseStoredPlans(raw);
-    expect(parsed?.plans[0]).not.toHaveProperty('includeGoal');
-    expect(parsed?.goal).toEqual({ enabled: true, targetTokens: 88000 });
   });
 
   it('migrates v2 plans with no selected ships', () => {
@@ -152,7 +125,6 @@ describe('plan storage', () => {
     const raw = JSON.stringify({
       version: 2,
       activeId: plan.id,
-      goal: defaultTokenGoal(),
       plans: [oldPlan]
     });
 
@@ -196,16 +168,5 @@ describe('plan storage', () => {
     expect(sanitizePlan({ ...makePlan(), id: '' })).toBeNull();
     expect(sanitizePlan({ ...makePlan(), name: 7 })).toBeNull();
     expect(sanitizePlan('nope')).toBeNull();
-  });
-
-  it('sanitizes global goal fields', () => {
-    expect(
-      sanitizeTokenGoal({ enabled: 1, targetTokens: Number.POSITIVE_INFINITY })
-    ).toEqual({ enabled: true, targetTokens: 54000 });
-    expect(sanitizeTokenGoal({ enabled: false, targetTokens: 12345 })).toEqual({
-      enabled: false,
-      targetTokens: 12345
-    });
-    expect(sanitizeTokenGoal(null)).toEqual(defaultTokenGoal());
   });
 });

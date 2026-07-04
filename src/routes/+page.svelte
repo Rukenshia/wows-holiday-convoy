@@ -78,9 +78,7 @@
   );
 
   let plan = $derived(planStore.active);
-  let projection = $derived(
-    projectHolidayConvoy(toProjectionInput(plan, planStore.goal))
-  );
+  let projection = $derived(projectHolidayConvoy(toProjectionInput(plan)));
   let doubloonPackSchedule = $derived(
     projection.purchaseSchedule.purchases.filter(
       (purchase) => purchase.kind === 'doubloonPack'
@@ -323,19 +321,6 @@
 
   function dailyTokenPayoff(battles: number): string {
     return `${formatNumber(calculateDailyTokens(battles))} tokens`;
-  }
-
-  function mobileGoalLabel(): string {
-    if (!planStore.goal.enabled || projection.goal === null) {
-      return 'Projected by event end';
-    }
-    if (projection.goal.status === 'covered') {
-      return 'Goal already covered';
-    }
-    if (projection.goal.status === 'short') {
-      return `${formatNumber(projection.goal.shortfallTokens)} short of goal`;
-    }
-    return 'On track for your goal';
   }
 </script>
 
@@ -687,7 +672,7 @@
         class="h-2 w-2 shrink-0 rounded-full"
         style={`background-color: ${planColor(plan)};`}
       ></span>
-      <span class="truncate">{plan.name} · {mobileGoalLabel()}</span>
+      <span class="truncate">{plan.name} · Projected by event end</span>
     </span>
     <span class="block text-xl font-bold text-white">
       {formatNumber(projection.projectedTokens)}
@@ -726,10 +711,7 @@
         </button>
       </div>
       <div class="p-3">
-        <PlanDock
-          idPrefix="sheet"
-          onPlanSelected={() => (mobileDockOpen = false)}
-        />
+        <PlanDock onPlanSelected={() => (mobileDockOpen = false)} />
       </div>
     </div>
   </div>

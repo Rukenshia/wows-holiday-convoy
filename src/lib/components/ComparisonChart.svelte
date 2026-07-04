@@ -6,22 +6,14 @@
     points: { dateIso: string; cumulativeTokens: number }[];
     markers?: { dateIso: string; cumulativeTokens: number; label: string }[];
   }
-
-  export interface GoalLine {
-    value: number;
-    label: string;
-    color: string;
-  }
 </script>
 
 <script lang="ts">
   let {
     series,
-    goalLines = [],
     compact = false
   }: {
     series: ChartSeries[];
-    goalLines?: GoalLine[];
     compact?: boolean;
   } = $props();
 
@@ -43,10 +35,9 @@
   });
 
   let maxTokens = $derived.by(() => {
-    const values = [
-      ...series.flatMap((s) => s.points.map((p) => p.cumulativeTokens)),
-      ...goalLines.map((line) => line.value)
-    ];
+    const values = series.flatMap((s) =>
+      s.points.map((p) => p.cumulativeTokens)
+    );
     return niceCeil(Math.max(1, ...values));
   });
 
@@ -189,30 +180,6 @@
         </text>
       {/each}
     {/if}
-
-    {#each goalLines as line (line.label)}
-      <line
-        x1={inset.left}
-        x2={width - inset.right}
-        y1={y(line.value)}
-        y2={y(line.value)}
-        stroke={line.color}
-        stroke-dasharray="4 4"
-        opacity="0.7"
-      />
-      {#if !compact}
-        <text
-          x={width - inset.right}
-          y={y(line.value) - 5}
-          text-anchor="end"
-          font-size="11"
-          fill={line.color}
-          opacity="0.85"
-        >
-          {line.label}
-        </text>
-      {/if}
-    {/each}
 
     {#each series as s (s.id)}
       <polyline

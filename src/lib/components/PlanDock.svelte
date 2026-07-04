@@ -1,16 +1,11 @@
 <script lang="ts">
   import { slide } from 'svelte/transition';
   import Box from './Box.svelte';
-  import ComparisonChart, {
-    type ChartSeries,
-    type GoalLine
-  } from './ComparisonChart.svelte';
-  import CurrencyInput from './CurrencyInput.svelte';
+  import ComparisonChart, { type ChartSeries } from './ComparisonChart.svelte';
   import PlanCard from './PlanCard.svelte';
   import TokenBreakdownBar from './TokenBreakdownBar.svelte';
   import { formatNumber, formatShortDate } from '$lib/calculator/format';
   import {
-    adviseGoalPace,
     projectHolidayConvoy,
     projectTokenTimeline,
     type ScheduledPurchase
@@ -19,10 +14,8 @@
   import { planStore } from '$lib/plans/store.svelte';
 
   let {
-    idPrefix = 'dock',
     onPlanSelected
   }: {
-    idPrefix?: string;
     onPlanSelected?: () => void;
   } = $props();
 
@@ -30,14 +23,12 @@
 
   let comparisons = $derived(
     planStore.plans.map((plan) => {
-      const input = toProjectionInput(plan, planStore.goal);
+      const input = toProjectionInput(plan);
       const projection = projectHolidayConvoy(input);
       return {
         plan,
         projection,
-        timeline: projectTokenTimeline(input, { sampleEveryDays: 1 }),
-        advice:
-          projection.goal?.status === 'short' ? adviseGoalPace(input) : null
+        timeline: projectTokenTimeline(input, { sampleEveryDays: 1 })
       };
     })
   );
@@ -89,63 +80,14 @@
       0
     );
   }
-
-  let goalLines = $derived.by((): GoalLine[] => {
-    if (!planStore.goal.enabled) {
-      return [];
-    }
-    return [
-      {
-        value: planStore.goal.targetTokens,
-        label: 'Token goal',
-        color: '#fbbf24'
-      }
-    ];
-  });
 </script>
 
 <Box variant="light" padding="p-4 sm:p-5">
-  {#if planStore.goal.enabled}
-    <div transition:slide={{ duration: 150 }}>
-      <div class="flex items-center justify-between">
-        <span class="heading text-sm font-semibold uppercase text-cyan-100/85">
-          Token goal
-        </span>
-        <button
-          type="button"
-          class="heading px-1.5 py-0.5 text-[0.65rem] font-semibold uppercase text-cyan-50/55 transition hover:bg-white/10 hover:text-cyan-50"
-          onclick={() => (planStore.goal.enabled = false)}
-        >
-          Remove
-        </button>
-      </div>
-      <div class="mt-2">
-        <CurrencyInput
-          id={`${idPrefix}-target-tokens`}
-          label="Target tokens"
-          bind:value={planStore.goal.targetTokens}
-          min={0}
-          step={1000}
-          hideLabel
-        />
-      </div>
-    </div>
-  {:else}
-    <button
-      type="button"
-      class="heading w-full border border-dashed border-white/25 px-3 py-2.5 text-sm font-semibold uppercase text-cyan-50/70 transition hover:bg-white/10 hover:text-cyan-50"
-      onclick={() => (planStore.goal.enabled = true)}
-    >
-      + Set a token goal
-    </button>
-  {/if}
-
-  <div class="mt-4 space-y-2">
-    {#each comparisons as { plan, projection, advice } (plan.id)}
+  <div class="space-y-2">
+    {#each comparisons as { plan, projection } (plan.id)}
       <PlanCard
         {plan}
         {projection}
-        {advice}
         active={plan.id === planStore.activeId}
         onSelect={onPlanSelected}
       />
@@ -228,7 +170,7 @@
     class="mt-4 w-full border-t border-white/15 pt-3 text-left transition hover:opacity-80"
     onclick={() => (chartOpen = true)}
   >
-    <ComparisonChart compact {series} {goalLines} />
+    <ComparisonChart compact {series} />
     <span class="mt-1 block text-center text-xs text-cyan-50/50">
       Tap to expand the chart
     </span>
@@ -260,7 +202,7 @@
         </button>
       </div>
       <div class="mt-4">
-        <ComparisonChart {series} {goalLines} />
+        <ComparisonChart {series} />
       </div>
     </div>
   </div>

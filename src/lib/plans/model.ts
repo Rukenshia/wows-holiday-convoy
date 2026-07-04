@@ -29,15 +29,9 @@ export interface Plan extends PlanInputs {
   colorIndex: number;
 }
 
-export interface TokenGoal {
-  enabled: boolean;
-  targetTokens: number;
-}
-
 export interface StoredPlansV3 {
   version: 3;
   activeId: string;
-  goal: TokenGoal;
   plans: Plan[];
 }
 
@@ -72,13 +66,6 @@ export function defaultPlanInputs(now?: Date): PlanInputs {
   };
 }
 
-export function defaultTokenGoal(): TokenGoal {
-  return {
-    enabled: false,
-    targetTokens: 54000
-  };
-}
-
 export function createPlan(
   name: string,
   colorIndex: number,
@@ -98,10 +85,7 @@ export function nextColorIndex(plans: Plan[]): number {
   return plans.length % planPalette.length;
 }
 
-export function toProjectionInput(
-  plan: PlanInputs,
-  goal: TokenGoal = defaultTokenGoal()
-): ProjectionInput {
+export function toProjectionInput(plan: PlanInputs): ProjectionInput {
   return {
     battlesPerDay: plan.dailyBattles,
     paceMode: plan.paceMode,
@@ -111,23 +95,18 @@ export function toProjectionInput(
     steel: plan.steel,
     researchPoints: plan.researchPoints,
     doubloonPacks: plan.includeDoubloonPacks ? plan.doubloonPacks : 0,
-    selectedShipIds: plan.selectedShipIds,
-    targetTokens: goal.enabled ? goal.targetTokens : undefined
+    selectedShipIds: plan.selectedShipIds
   };
 }
 
-export function serializePlans(
-  plans: Plan[],
-  activeId: string,
-  goal: TokenGoal
-): string {
-  const payload: StoredPlansV3 = { version: 3, activeId, goal, plans };
+export function serializePlans(plans: Plan[], activeId: string): string {
+  const payload: StoredPlansV3 = { version: 3, activeId, plans };
   return JSON.stringify(payload);
 }
 
 export function parseStoredPlans(
   raw: string | null
-): { plans: Plan[]; activeId: string; goal: TokenGoal } | null {
+): { plans: Plan[]; activeId: string } | null {
   if (raw === null) {
     return null;
   }
@@ -150,7 +129,6 @@ export function parseStoredPlans(
 
   const stored = payload as {
     activeId?: unknown;
-    goal?: unknown;
     plans: unknown[];
     version: 1 | 2 | 3;
   };
@@ -171,12 +149,7 @@ export function parseStoredPlans(
     ? (stored.activeId as string)
     : plans[0].id;
 
-  const goal =
-    stored.version >= 2
-      ? sanitizeTokenGoal(stored.goal)
-      : migrateTokenGoal(stored.plans, activeId);
-
-  return { plans, activeId, goal };
+  return { plans, activeId };
 }
 
 export function sanitizePlan(value: unknown): Plan | null {
@@ -240,59 +213,6 @@ export function sanitizeSelectedShipIds(value: unknown): number[] {
   }
 
   return [...selected];
-}
-
-export function sanitizeTokenGoal(value: unknown): TokenGoal {
-  if (typeof value !== 'object' || value === null) {
-    return defaultTokenGoal();
-  }
-
-  const raw = value as Record<string, unknown>;
-  return {
-    enabled: Boolean(raw.enabled),
-    targetTokens: clampNumber(
-      raw.targetTokens,
-      0,
-      Number.MAX_SAFE_INTEGER,
-      54000
-    )
-  };
-}
-
-function migrateTokenGoal(storedPlans: unknown[], activeId: string): TokenGoal {
-  const activePlan = storedPlans.find(
-    (candidate) =>
-      typeof candidate === 'object' &&
-      candidate !== null &&
-      (candidate as { id?: unknown }).id === activeId
-  );
-  const firstEnabledPlan = storedPlans.find(
-    (candidate) =>
-      typeof candidate === 'object' &&
-      candidate !== null &&
-      Boolean((candidate as { includeGoal?: unknown }).includeGoal)
-  );
-  const source =
-    typeof activePlan === 'object' &&
-    activePlan !== null &&
-    Boolean((activePlan as { includeGoal?: unknown }).includeGoal)
-      ? activePlan
-      : firstEnabledPlan;
-
-  if (typeof source !== 'object' || source === null) {
-    return defaultTokenGoal();
-  }
-
-  const raw = source as Record<string, unknown>;
-  return {
-    enabled: Boolean(raw.includeGoal),
-    targetTokens: clampNumber(
-      raw.targetTokens,
-      0,
-      Number.MAX_SAFE_INTEGER,
-      54000
-    )
-  };
 }
 
 function clampNumber(

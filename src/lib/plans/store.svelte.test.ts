@@ -17,7 +17,6 @@ describe('plan store', () => {
     expect(store.plans).toHaveLength(1);
     expect(store.plans[0].name).toBe('Plan 1');
     expect(store.active).toBe(store.plans[0]);
-    expect(store.goal).toEqual({ enabled: false, targetTokens: 54000 });
     expect(store.canDelete).toBe(false);
     expect(store.canAdd).toBe(true);
   });
@@ -55,7 +54,6 @@ describe('plan store', () => {
 
     expect(copy?.name).toBe('Plan 1 (copy)');
     expect(copy?.coal).toBe(12345);
-    expect(copy).not.toHaveProperty('targetTokens');
     expect(copy?.id).not.toBe(store.plans[0].id);
     expect(store.activeId).toBe(copy?.id);
   });

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { earningDays, holidayConvoyEvent } from './event';
 import {
-  adviseGoalPace,
   calculateDailyTokens,
   calculateHolidayConvoy,
   calculateMissionTokens,
@@ -131,7 +130,6 @@ describe('token projection', () => {
     expect(result.effectivePlayDays).toBe(123);
     expect(result.missionTokens).toBe(147600);
     expect(result.projectedTokens).toBe(147600);
-    expect(result.goal).toBeNull();
   });
 
   it('never exceeds the calendar window when playing every day', () => {
@@ -176,136 +174,6 @@ describe('token projection', () => {
         now: beforeEvent
       }).effectivePlayDays
     ).toBe(173);
-  });
-
-  it('marks a goal covered when resources alone meet it', () => {
-    const result = projectHolidayConvoy({
-      battlesPerDay: 5,
-      paceMode: 'perWeek',
-      daysPerWeek: 5,
-      coal: 50000,
-      steel: 0,
-      researchPoints: 0,
-      doubloonPacks: 0,
-      targetTokens: 10000,
-      now: beforeEvent
-    });
-
-    expect(result.totalResourceTokens).toBe(15000);
-    expect(result.goal?.status).toBe('covered');
-    expect(result.goal?.playDaysNeeded).toBe(0);
-    expect(result.goal?.surplusTokens).toBe(152600);
-  });
-
-  it('projects a reachable goal to a calendar date in weekly mode', () => {
-    const result = projectHolidayConvoy({
-      battlesPerDay: 3,
-      paceMode: 'perWeek',
-      daysPerWeek: 5,
-      coal: 0,
-      steel: 0,
-      researchPoints: 0,
-      doubloonPacks: 0,
-      targetTokens: 54000,
-      now: beforeEvent
-    });
-
-    // ceil(54000 / 700) = 78 play-days; the 78th lands 107 days after Aug 12.
-    expect(result.goal?.status).toBe('reachable');
-    expect(result.goal?.playDaysNeeded).toBe(78);
-    expect(result.goal?.weeksNeeded).toBeCloseTo(15.6, 5);
-    expect(result.goal?.reachDateIso).toBe('2026-11-27');
-    expect(result.goal?.surplusTokens).toBe(32100);
-  });
-
-  it('reaches a goal within a total-days budget without a date', () => {
-    const result = projectHolidayConvoy({
-      battlesPerDay: 3,
-      paceMode: 'total',
-      totalDays: 120,
-      coal: 0,
-      steel: 0,
-      researchPoints: 0,
-      doubloonPacks: 0,
-      targetTokens: 54000,
-      now: beforeEvent
-    });
-
-    expect(result.effectivePlayDays).toBe(120);
-    expect(result.goal?.status).toBe('reachable');
-    expect(result.goal?.playDaysNeeded).toBe(78);
-    expect(result.goal?.reachDateIso).toBeNull();
-  });
-
-  it('marks a goal short when it cannot fit in the window', () => {
-    const result = projectHolidayConvoy({
-      battlesPerDay: 5,
-      paceMode: 'perWeek',
-      daysPerWeek: 7,
-      coal: 0,
-      steel: 0,
-      researchPoints: 0,
-      doubloonPacks: 0,
-      targetTokens: 400000,
-      now: beforeEvent
-    });
-
-    expect(result.goal?.status).toBe('short');
-    expect(result.goal?.shortfallTokens).toBe(192400);
-    expect(result.goal?.reachDateIso).toBeNull();
-  });
-
-  it('adds doubloon-pack spending to what the goal needs from missions', () => {
-    const result = projectHolidayConvoy({
-      battlesPerDay: 3,
-      paceMode: 'total',
-      totalDays: 172,
-      coal: 0,
-      steel: 0,
-      researchPoints: 0,
-      doubloonPacks: 1,
-      targetTokens: 54000,
-      now: beforeEvent
-    });
-
-    expect(result.doubloonPackCost).toBe(9000);
-    expect(result.goal?.requiredMissionTokens).toBe(63000);
-    expect(result.goal?.playDaysNeeded).toBe(90);
-  });
-
-  it('adds selected ship spending to what the goal needs from missions', () => {
-    const result = projectHolidayConvoy({
-      battlesPerDay: 3,
-      paceMode: 'total',
-      totalDays: 120,
-      coal: 0,
-      steel: 0,
-      researchPoints: 0,
-      doubloonPacks: 0,
-      selectedShipIds: [3248404240],
-      targetTokens: 54000,
-      now: beforeEvent
-    });
-
-    expect(result.shipPurchaseCost).toBe(12000);
-    expect(result.goal?.requiredMissionTokens).toBe(66000);
-    expect(result.goal?.playDaysNeeded).toBe(95);
-  });
-
-  it('is short when the pace earns no tokens', () => {
-    const result = projectHolidayConvoy({
-      battlesPerDay: 0,
-      paceMode: 'perWeek',
-      daysPerWeek: 5,
-      coal: 0,
-      steel: 0,
-      researchPoints: 0,
-      doubloonPacks: 0,
-      targetTokens: 1000,
-      now: beforeEvent
-    });
-
-    expect(result.goal?.status).toBe('short');
   });
 
   it('keeps unaffordable requested purchases out of the final balance', () => {
@@ -469,86 +337,6 @@ describe('purchase scheduling', () => {
   });
 });
 
-describe('goal pace advice', () => {
-  const baseInput: ProjectionInput = {
-    battlesPerDay: 3,
-    paceMode: 'perWeek',
-    daysPerWeek: 2,
-    coal: 0,
-    steel: 0,
-    researchPoints: 0,
-    doubloonPacks: 0,
-    targetTokens: 54000,
-    now: beforeEvent
-  };
-
-  it('returns null without a goal or when the goal is already met', () => {
-    expect(
-      adviseGoalPace({ ...baseInput, targetTokens: undefined })
-    ).toBeNull();
-    expect(adviseGoalPace({ ...baseInput, daysPerWeek: 5 })).toBeNull();
-    expect(
-      adviseGoalPace({ ...baseInput, coal: 650000, targetTokens: 10000 })
-    ).toBeNull();
-  });
-
-  it('suggests the smallest days-per-week increase that reaches the goal', () => {
-    // 2 d/wk at 700 tokens/day earns 34,300; 4 d/wk earns 68,600 >= 54,000.
-    expect(adviseGoalPace(baseInput)).toEqual({
-      kind: 'moreDays',
-      daysPerWeek: 4,
-      extraDaysPerWeek: 2
-    });
-  });
-
-  it('suggests a higher battle tier when the week is already full', () => {
-    // 7 d/wk at 300 tokens/day earns 51,900; tier 3 earns 121,100.
-    expect(
-      adviseGoalPace({ ...baseInput, battlesPerDay: 1, daysPerWeek: 7 })
-    ).toEqual({
-      kind: 'moreBattles',
-      battlesPerDay: 3,
-      tokensPerDay: 700
-    });
-  });
-
-  it('suggests extra total days in total mode', () => {
-    // ceil(54,000 / 700) = 78 play-days needed.
-    expect(
-      adviseGoalPace({ ...baseInput, paceMode: 'total', totalDays: 50 })
-    ).toEqual({
-      kind: 'moreTotalDays',
-      totalDays: 78,
-      extraDays: 28
-    });
-  });
-
-  it('returns null when no single adjustment can reach the goal', () => {
-    expect(
-      adviseGoalPace({
-        ...baseInput,
-        battlesPerDay: 5,
-        daysPerWeek: 7,
-        targetTokens: 400000
-      })
-    ).toBeNull();
-  });
-
-  it('prefers more days over more battles when both would work', () => {
-    // 5 d/wk at tier 5 would also work, but 4 d/wk at tier 3 is enough.
-    expect(adviseGoalPace(baseInput)?.kind).toBe('moreDays');
-  });
-
-  it('accounts for doubloon-pack spending in the required pace', () => {
-    // Target 54,000 + 9,000 pack = 63,000; 4 d/wk earns 68,600.
-    expect(adviseGoalPace({ ...baseInput, doubloonPacks: 1 })).toEqual({
-      kind: 'moreDays',
-      daysPerWeek: 4,
-      extraDaysPerWeek: 2
-    });
-  });
-});
-
 describe('token timeline', () => {
   const baseInput: ProjectionInput = {
     battlesPerDay: 5,
@@ -575,7 +363,7 @@ describe('token timeline', () => {
     const inputs: ProjectionInput[] = [
       baseInput,
       { ...baseInput, paceMode: 'total', totalDays: 120 },
-      { ...baseInput, coal: 50000, doubloonPacks: 1, targetTokens: 54000 },
+      { ...baseInput, coal: 50000, doubloonPacks: 1 },
       { ...baseInput, battlesPerDay: 3, daysPerWeek: 2 }
     ];
 

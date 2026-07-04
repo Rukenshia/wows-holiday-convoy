@@ -3,20 +3,17 @@ import {
   createPlan,
   createPlanId,
   defaultPlanInputs,
-  defaultTokenGoal,
   MAX_PLANS,
   nextColorIndex,
   parseStoredPlans,
   PLANS_STORAGE_KEY,
   serializePlans,
-  type Plan,
-  type TokenGoal
+  type Plan
 } from './model';
 
 export class PlanStore {
   plans = $state<Plan[]>([createPlan('Plan 1', 0, defaultPlanInputs())]);
   activeId = $state<string>(this.plans[0].id);
-  goal = $state<TokenGoal>(defaultTokenGoal());
   loaded = $state(false);
 
   get active(): Plan {
@@ -104,12 +101,10 @@ export class PlanStore {
     if (stored !== null) {
       this.plans = stored.plans;
       this.activeId = stored.activeId;
-      this.goal = stored.goal;
     } else {
       // Refresh the prerender-time seed so totalDays reflects today.
       this.plans = [createPlan('Plan 1', 0, defaultPlanInputs())];
       this.activeId = this.plans[0].id;
-      this.goal = defaultTokenGoal();
     }
     this.loaded = true;
   }
@@ -122,11 +117,7 @@ export class PlanStore {
     try {
       localStorage.setItem(
         PLANS_STORAGE_KEY,
-        serializePlans(
-          $state.snapshot(this.plans),
-          this.activeId,
-          $state.snapshot(this.goal)
-        )
+        serializePlans($state.snapshot(this.plans), this.activeId)
       );
     } catch {
       // Storage may be unavailable (private mode, quota); calculator still works.

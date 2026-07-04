@@ -1,9 +1,6 @@
 <script lang="ts">
-  import { formatNumber, formatShortDate } from '$lib/calculator/format';
-  import type {
-    GoalPaceAdvice,
-    ProjectionResult
-  } from '$lib/calculator/tokens';
+  import { formatNumber } from '$lib/calculator/format';
+  import type { ProjectionResult } from '$lib/calculator/tokens';
   import { planColor, type Plan } from '$lib/plans/model';
   import { shareUi } from '$lib/plans/share-ui.svelte';
   import { planStore } from '$lib/plans/store.svelte';
@@ -11,13 +8,11 @@
   let {
     plan,
     projection,
-    advice = null,
     active = false,
     onSelect
   }: {
     plan: Plan;
     projection: ProjectionResult;
-    advice?: GoalPaceAdvice | null;
     active?: boolean;
     onSelect?: () => void;
   } = $props();
@@ -25,53 +20,6 @@
   let renaming = $state(false);
   let draftName = $state('');
   let confirmingDelete = $state(false);
-
-  let goalEnabled = $derived(
-    planStore.goal.enabled && projection.goal !== null
-  );
-  let progressPercent = $derived.by(() => {
-    if (!goalEnabled || planStore.goal.targetTokens <= 0) {
-      return 0;
-    }
-    return Math.min(
-      100,
-      (projection.projectedTokens / planStore.goal.targetTokens) * 100
-    );
-  });
-
-  let statusText = $derived.by(() => {
-    const goal = projection.goal;
-    if (!goalEnabled || goal === null) {
-      return null;
-    }
-    if (goal.status === 'covered') {
-      return `Covered by resources · +${formatNumber(goal.surplusTokens)} over`;
-    }
-    if (goal.status === 'reachable') {
-      const surplus =
-        goal.surplusTokens > 0
-          ? ` · +${formatNumber(goal.surplusTokens)} over`
-          : '';
-      if (goal.reachDateIso !== null) {
-        return `Goal by ${formatShortDate(goal.reachDateIso)}${surplus}`;
-      }
-      return `Goal in ${formatNumber(goal.playDaysNeeded)} days${surplus}`;
-    }
-    return `${formatNumber(goal.shortfallTokens)} short${adviceText()}`;
-  });
-
-  function adviceText(): string {
-    if (advice === null) {
-      return ' · raise pace or add resources';
-    }
-    if (advice.kind === 'moreDays') {
-      return ` · +${advice.extraDaysPerWeek} d/wk reaches it`;
-    }
-    if (advice.kind === 'moreTotalDays') {
-      return ` · ${formatNumber(advice.totalDays)} total days reaches it`;
-    }
-    return ` · ${advice.battlesPerDay} battles/day reaches it`;
-  }
 
   function select(): void {
     confirmingDelete = false;
@@ -208,26 +156,6 @@
         {formatNumber(projection.projectedTokens)}
       </span>
     </div>
-
-    {#if goalEnabled}
-      <div
-        class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-950/60"
-      >
-        <div
-          class="h-full rounded-full"
-          style={`width: ${progressPercent}%; background-color: ${planColor(plan)};`}
-        ></div>
-      </div>
-      <div
-        class={`mt-1.5 text-xs ${
-          projection.goal?.status === 'short'
-            ? 'text-amber-200/90'
-            : 'text-cyan-50/70'
-        }`}
-      >
-        {statusText}
-      </div>
-    {/if}
 
     <div class="mt-1.5 text-xs text-cyan-50/50">
       {battlesLabel} battles/day · {formatNumber(projection.effectivePlayDays)} days

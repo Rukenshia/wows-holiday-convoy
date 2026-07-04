@@ -37,20 +37,7 @@ export interface ProjectionInput {
   researchPoints: number;
   doubloonPacks: number;
   selectedShipIds?: readonly number[];
-  targetTokens?: number;
   now?: Date;
-}
-
-export type GoalStatus = 'covered' | 'reachable' | 'short';
-
-export interface GoalProjection {
-  status: GoalStatus;
-  requiredMissionTokens: number;
-  playDaysNeeded: number;
-  weeksNeeded: number;
-  reachDateIso: string | null;
-  surplusTokens: number;
-  shortfallTokens: number;
 }
 
 export interface ProjectionResult {
@@ -64,7 +51,6 @@ export interface ProjectionResult {
   projectedTokens: number;
   leftoverCredits: number;
   purchaseSchedule: PurchaseSchedule;
-  goal: GoalProjection | null;
 }
 
 export interface ScheduledPurchase {
@@ -292,21 +278,6 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
   const purchaseSchedule = schedulePurchases(input);
   const projectedTokens = projection.grossTokens - purchaseSchedule.spentTokens;
 
-  const goal =
-    input.targetTokens === undefined
-      ? null
-      : projectGoal({
-          targetTokens: Math.max(0, Math.floor(input.targetTokens)),
-          battlesPerDay: input.battlesPerDay,
-          paceMode: input.paceMode,
-          daysPerWeek,
-          effectivePlayDays,
-          totalResourceTokens: projection.totalResourceTokens,
-          purchaseCost: purchaseSchedule.spentTokens,
-          projectedTokens,
-          now: input.now
-        });
-
   return {
     effectivePlayDays,
     missionTokens: projection.missionTokens,
@@ -317,157 +288,8 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
     shipPurchaseCost: projection.shipPurchaseCost,
     projectedTokens,
     leftoverCredits: projectedTokens * holidayConvoyEvent.leftoverCreditRate,
-    purchaseSchedule,
-    goal
+    purchaseSchedule
   };
-}
-
-function projectGoal({
-  targetTokens,
-  battlesPerDay,
-  paceMode,
-  daysPerWeek,
-  effectivePlayDays,
-  totalResourceTokens,
-  purchaseCost,
-  projectedTokens,
-  now
-}: {
-  targetTokens: number;
-  battlesPerDay: number;
-  paceMode: 'perWeek' | 'total';
-  daysPerWeek: number;
-  effectivePlayDays: number;
-  totalResourceTokens: number;
-  purchaseCost: number;
-  projectedTokens: number;
-  now?: Date;
-}): GoalProjection {
-  const requiredMissionTokens = Math.max(
-    0,
-    targetTokens + purchaseCost - totalResourceTokens
-  );
-  const surplusTokens = Math.max(0, projectedTokens - targetTokens);
-  const shortfallTokens = Math.max(0, targetTokens - projectedTokens);
-
-  if (requiredMissionTokens === 0) {
-    return {
-      status: 'covered',
-      requiredMissionTokens,
-      playDaysNeeded: 0,
-      weeksNeeded: 0,
-      reachDateIso: null,
-      surplusTokens,
-      shortfallTokens
-    };
-  }
-
-  const dailyTokens = calculateDailyTokens(battlesPerDay);
-  if (dailyTokens === 0) {
-    return {
-      status: 'short',
-      requiredMissionTokens,
-      playDaysNeeded: 0,
-      weeksNeeded: 0,
-      reachDateIso: null,
-      surplusTokens,
-      shortfallTokens
-    };
-  }
-
-  const playDaysNeeded = Math.ceil(requiredMissionTokens / dailyTokens);
-  const fits = playDaysNeeded <= effectivePlayDays;
-  const weeksNeeded = paceMode === 'perWeek' ? playDaysNeeded / daysPerWeek : 0;
-  const reachDateIso =
-    fits && paceMode === 'perWeek'
-      ? computeReachDateIso(playDaysNeeded, daysPerWeek, now)
-      : null;
-
-  return {
-    status: fits ? 'reachable' : 'short',
-    requiredMissionTokens,
-    playDaysNeeded,
-    weeksNeeded,
-    reachDateIso,
-    surplusTokens,
-    shortfallTokens
-  };
-}
-
-export type GoalPaceAdvice =
-  | { kind: 'moreDays'; daysPerWeek: number; extraDaysPerWeek: number }
-  | { kind: 'moreTotalDays'; totalDays: number; extraDays: number }
-  | { kind: 'moreBattles'; battlesPerDay: number; tokensPerDay: number };
-
-/**
- * Suggests the smallest single pace change that turns a short goal into a
- * reachable one: first more play days at the current battle tier, then a
- * higher battle tier at the current days. Returns null when the goal is
- * absent, already met, or no single adjustment closes the gap.
- */
-export function adviseGoalPace(input: ProjectionInput): GoalPaceAdvice | null {
-  const projection = projectHolidayConvoy(input);
-  if (projection.goal === null || projection.goal.status !== 'short') {
-    return null;
-  }
-
-  const availableDays = getDefaultAvailableDays(input.now);
-  const requiredMissionTokens = projection.goal.requiredMissionTokens;
-  const dailyTokens = calculateDailyTokens(input.battlesPerDay);
-  const effectiveDaysFor = (daysPerWeek: number): number =>
-    Math.min(availableDays, Math.floor((availableDays / 7) * daysPerWeek));
-
-  if (dailyTokens > 0) {
-    if (input.paceMode === 'perWeek') {
-      const currentDaysPerWeek = clampDaysPerWeek(input.daysPerWeek);
-      for (
-        let daysPerWeek = currentDaysPerWeek + 1;
-        daysPerWeek <= 7;
-        daysPerWeek += 1
-      ) {
-        if (
-          effectiveDaysFor(daysPerWeek) * dailyTokens >=
-          requiredMissionTokens
-        ) {
-          return {
-            kind: 'moreDays',
-            daysPerWeek,
-            extraDaysPerWeek: daysPerWeek - currentDaysPerWeek
-          };
-        }
-      }
-    } else {
-      const currentTotalDays = clampWholeNumber(
-        input.totalDays ?? 0,
-        0,
-        availableDays
-      );
-      const totalDays = Math.ceil(requiredMissionTokens / dailyTokens);
-      if (totalDays > currentTotalDays && totalDays <= availableDays) {
-        return {
-          kind: 'moreTotalDays',
-          totalDays,
-          extraDays: totalDays - currentTotalDays
-        };
-      }
-    }
-  }
-
-  const effectivePlayDays = projection.effectivePlayDays;
-  const higherTiers = [...holidayConvoyEvent.dailyBattleRewards]
-    .sort((a, b) => a.tokens - b.tokens)
-    .filter((tier) => tier.tokens > dailyTokens);
-  for (const tier of higherTiers) {
-    if (effectivePlayDays * tier.tokens >= requiredMissionTokens) {
-      return {
-        kind: 'moreBattles',
-        battlesPerDay: tier.battles,
-        tokensPerDay: tier.tokens
-      };
-    }
-  }
-
-  return null;
 }
 
 export interface TimelinePoint {
@@ -626,19 +448,6 @@ function createPlayDaysAfter(
 
     return Math.min(effectivePlayDays, uncapped);
   };
-}
-
-function computeReachDateIso(
-  playDaysNeeded: number,
-  daysPerWeek: number,
-  now?: Date
-): string {
-  const calendarDaysNeeded =
-    Math.floor(playDaysNeeded / daysPerWeek) * 7 +
-    (playDaysNeeded % daysPerWeek);
-  const reachUtc =
-    getReferenceStartUtc(now) + (calendarDaysNeeded - 1) * 86_400_000;
-  return new Date(reachUtc).toISOString().slice(0, 10);
 }
 
 function dateIsoForElapsedDay(elapsedDays: number, now?: Date): string {
