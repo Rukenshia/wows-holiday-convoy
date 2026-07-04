@@ -1,15 +1,18 @@
 <script lang="ts">
-  import { formatNumber } from '$lib/calculator/format';
+  import { formatNumber, formatShortDate } from '$lib/calculator/format';
+  import type { ScheduledPurchase } from '$lib/calculator/tokens';
   import type { ShipShopOffer } from '$lib/shop/generated-ship-offers';
 
   let {
     offer,
     selected,
-    onToggle
+    onToggle,
+    scheduled = null
   }: {
     offer: ShipShopOffer;
     selected: boolean;
     onToggle: () => void;
+    scheduled?: ScheduledPurchase | null;
   } = $props();
 </script>
 
@@ -52,8 +55,25 @@
     <span class="mt-1 truncate text-lg font-bold text-white">
       {offer.name}
     </span>
-    <span class="mt-auto text-sm font-semibold text-cyan-100">
-      {formatNumber(offer.tokenCost)} tokens
+    <span class="mt-auto flex flex-col items-start gap-1">
+      <span class="text-sm font-semibold text-cyan-100">
+        {formatNumber(offer.tokenCost)} tokens
+      </span>
+      {#if selected && scheduled !== null}
+        <span
+          class={`text-xs font-semibold ${
+            scheduled.affordable && scheduled.dateIso !== null
+              ? 'text-cyan-200'
+              : 'text-amber-200'
+          }`}
+        >
+          {#if scheduled.affordable && scheduled.dateIso !== null}
+            Affordable from {formatShortDate(scheduled.dateIso)}
+          {:else}
+            Not affordable by event end
+          {/if}
+        </span>
+      {/if}
     </span>
   </span>
 </button>

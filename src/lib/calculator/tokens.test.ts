@@ -9,6 +9,7 @@ import {
   getDefaultAvailableDays,
   projectHolidayConvoy,
   projectTokenTimeline,
+  schedulePurchases,
   type ProjectionInput
 } from './tokens';
 
@@ -306,6 +307,166 @@ describe('token projection', () => {
 
     expect(result.goal?.status).toBe('short');
   });
+
+  it('keeps unaffordable requested purchases out of the final balance', () => {
+    const result = projectHolidayConvoy({
+      battlesPerDay: 5,
+      paceMode: 'total',
+      totalDays: 10,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 1,
+      selectedShipIds: [3256759600],
+      now: beforeEvent
+    });
+
+    expect(result.grossTokens).toBe(12000);
+    expect(result.shipPurchaseCost).toBe(18000);
+    expect(result.doubloonPackCost).toBe(9000);
+    expect(result.purchaseSchedule.spentTokens).toBe(9000);
+    expect(result.purchaseSchedule.unaffordableTokens).toBe(18000);
+    expect(result.projectedTokens).toBe(3000);
+  });
+});
+
+describe('purchase scheduling', () => {
+  it('schedules ships before packs in strict purchase order', () => {
+    const schedule = schedulePurchases({
+      battlesPerDay: 5,
+      paceMode: 'total',
+      totalDays: 20,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 1,
+      selectedShipIds: [3248404240],
+      now: beforeEvent
+    });
+
+    expect(schedule.purchases.map((purchase) => purchase.key)).toEqual([
+      'ship-3248404240',
+      'pack-0'
+    ]);
+    expect(schedule.purchases[0]).toMatchObject({
+      affordable: true,
+      elapsedDays: 10,
+      dateIso: '2026-08-21',
+      balanceAfter: 0
+    });
+    expect(schedule.purchases[1]).toMatchObject({
+      affordable: true,
+      elapsedDays: 18,
+      dateIso: '2026-08-29',
+      balanceAfter: 600
+    });
+    expect(schedule.spentTokens).toBe(21000);
+  });
+
+  it('allows day-0 purchases funded purely by resource conversions', () => {
+    const schedule = schedulePurchases({
+      battlesPerDay: 0,
+      paceMode: 'total',
+      totalDays: 0,
+      coal: 50000,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 0,
+      selectedShipIds: [3248404240],
+      now: beforeEvent
+    });
+
+    expect(schedule.purchases[0]).toMatchObject({
+      affordable: true,
+      elapsedDays: 0,
+      dateIso: '2026-08-12',
+      balanceAfter: 3000
+    });
+    expect(schedule.spentTokens).toBe(12000);
+  });
+
+  it('flags unaffordable purchases while still scheduling later cheaper ones', () => {
+    const schedule = schedulePurchases({
+      battlesPerDay: 5,
+      paceMode: 'total',
+      totalDays: 10,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 1,
+      selectedShipIds: [3256759600],
+      now: beforeEvent
+    });
+
+    expect(schedule.purchases[0]).toMatchObject({
+      key: 'ship-3256759600',
+      affordable: false,
+      elapsedDays: null,
+      dateIso: null,
+      balanceAfter: null
+    });
+    expect(schedule.purchases[1]).toMatchObject({
+      key: 'pack-0',
+      affordable: true,
+      elapsedDays: 8,
+      dateIso: '2026-08-19',
+      balanceAfter: 600
+    });
+    expect(schedule.spentTokens).toBe(9000);
+    expect(schedule.unaffordableTokens).toBe(18000);
+  });
+
+  it('uses the same dates for full-week and total-day pacing', () => {
+    const weekly = schedulePurchases({
+      battlesPerDay: 5,
+      paceMode: 'perWeek',
+      daysPerWeek: 7,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 1,
+      now: beforeEvent
+    });
+    const total = schedulePurchases({
+      battlesPerDay: 5,
+      paceMode: 'total',
+      totalDays: earningDays,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 1,
+      now: beforeEvent
+    });
+
+    expect(weekly.purchases[0].elapsedDays).toBe(8);
+    expect(weekly.purchases[0].dateIso).toBe(total.purchases[0].dateIso);
+  });
+
+  it('uses the same scheduled date as the matching timeline point', () => {
+    const input: ProjectionInput = {
+      battlesPerDay: 5,
+      paceMode: 'total',
+      totalDays: 20,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 1,
+      selectedShipIds: [3248404240],
+      now: beforeEvent
+    };
+    const purchase = schedulePurchases(input).purchases[0];
+    const timelinePoint = projectTokenTimeline(input).find(
+      (point) =>
+        point.dateIso === purchase.dateIso &&
+        point.playDaysElapsed === purchase.elapsedDays
+    );
+
+    expect(timelinePoint).toMatchObject({
+      dateIso: purchase.dateIso,
+      playDaysElapsed: purchase.elapsedDays,
+      cumulativeTokens: purchase.balanceAfter
+    });
+  });
 });
 
 describe('goal pace advice', () => {
@@ -429,18 +590,22 @@ describe('token timeline', () => {
     }
   });
 
-  it('never decreases between points', () => {
+  it('dips when scheduled purchases are made', () => {
     const timeline = projectTokenTimeline({
       ...baseInput,
       coal: 50000,
       doubloonPacks: 2
     });
+    const dayZero = timeline[0];
+    const secondPackPoint = timeline.find(
+      (point) => point.dateIso === '2026-08-14'
+    );
 
-    for (let i = 1; i < timeline.length; i += 1) {
-      expect(timeline[i].cumulativeTokens).toBeGreaterThanOrEqual(
-        timeline[i - 1].cumulativeTokens
-      );
-    }
+    expect(dayZero.cumulativeTokens).toBe(6000);
+    expect(secondPackPoint).toMatchObject({
+      playDaysElapsed: 3,
+      cumulativeTokens: 600
+    });
   });
 
   it('accrues the first daysPerWeek days of each week in weekly mode', () => {
@@ -469,14 +634,14 @@ describe('token timeline', () => {
     expect(timeline.at(-1)?.cumulativeTokens).toBe(5 * 1200);
   });
 
-  it('clamps early points at zero while doubloon packs outweigh resources', () => {
+  it('does not subtract all requested purchases at day 0', () => {
     const timeline = projectTokenTimeline({
       ...baseInput,
       coal: 50000,
       doubloonPacks: 2
     });
 
-    expect(timeline[0].cumulativeTokens).toBe(0);
+    expect(timeline[0].cumulativeTokens).toBe(6000);
     expect(timeline.at(-1)?.cumulativeTokens).toBe(
       projectHolidayConvoy({
         ...baseInput,

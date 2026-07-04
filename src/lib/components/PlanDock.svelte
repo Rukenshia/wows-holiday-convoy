@@ -8,11 +8,12 @@
   import CurrencyInput from './CurrencyInput.svelte';
   import PlanCard from './PlanCard.svelte';
   import TokenBreakdownBar from './TokenBreakdownBar.svelte';
-  import { formatNumber } from '$lib/calculator/format';
+  import { formatNumber, formatShortDate } from '$lib/calculator/format';
   import {
     adviseGoalPace,
     projectHolidayConvoy,
-    projectTokenTimeline
+    projectTokenTimeline,
+    type ScheduledPurchase
   } from '$lib/calculator/tokens';
   import { planColor, toProjectionInput } from '$lib/plans/model';
   import { planStore } from '$lib/plans/store.svelte';
@@ -48,14 +49,46 @@
 
   let series = $derived(
     comparisons.map(
-      ({ plan, timeline }): ChartSeries => ({
+      ({ plan, projection, timeline }): ChartSeries => ({
         id: plan.id,
         name: plan.name,
         color: planColor(plan),
-        points: timeline
+        points: timeline,
+        markers: projection.purchaseSchedule.purchases.flatMap((purchase) =>
+          purchase.affordable &&
+          purchase.dateIso !== null &&
+          purchase.balanceAfter !== null
+            ? [
+                {
+                  dateIso: purchase.dateIso,
+                  cumulativeTokens: purchase.balanceAfter,
+                  label: `${purchase.name} · ${formatShortDate(purchase.dateIso)}`
+                }
+              ]
+            : []
+        )
       })
     )
   );
+
+  let activePurchases = $derived(activeProjection.purchaseSchedule.purchases);
+  let activeDoubloonPackSpend = $derived(
+    scheduledSpend(activePurchases, 'doubloonPack')
+  );
+  let activeShipSpend = $derived(scheduledSpend(activePurchases, 'ship'));
+
+  function scheduledSpend(
+    purchases: ScheduledPurchase[],
+    kind: ScheduledPurchase['kind']
+  ): number {
+    return purchases.reduce(
+      (total, purchase) =>
+        purchase.kind === kind && purchase.affordable
+          ? total + purchase.tokenCost
+          : total,
+      0
+    );
+  }
 
   let goalLines = $derived.by((): GoalLine[] => {
     if (!planStore.goal.enabled) {
@@ -139,8 +172,8 @@
       <TokenBreakdownBar
         missionTokens={activeProjection.missionTokens}
         resourceTokens={activeProjection.resourceTokens}
-        doubloonPackCost={activeProjection.doubloonPackCost}
-        shipPurchaseCost={activeProjection.shipPurchaseCost}
+        doubloonPackCost={activeDoubloonPackSpend}
+        shipPurchaseCost={activeShipSpend}
         net={activeProjection.projectedTokens}
         netLabel="Projected tokens"
       />
@@ -154,6 +187,41 @@
       </div>
     </div>
   </details>
+
+  {#if activePurchases.length > 0}
+    <details class="mt-4 border-t border-white/15 pt-3">
+      <summary
+        class="heading cursor-pointer text-sm font-semibold uppercase text-cyan-50/75"
+      >
+        Purchase schedule
+      </summary>
+      <div class="mt-3 space-y-2">
+        {#each activePurchases as purchase (purchase.key)}
+          <div
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm"
+          >
+            <span class="min-w-0">
+              <span class="block truncate font-semibold text-cyan-50/85">
+                {purchase.name}
+              </span>
+              <span class="text-xs text-cyan-50/50">
+                {formatNumber(purchase.tokenCost)} tokens
+              </span>
+            </span>
+            {#if purchase.affordable && purchase.dateIso !== null}
+              <span class="font-semibold text-teal-200">
+                ✓ {formatShortDate(purchase.dateIso)}
+              </span>
+            {:else}
+              <span class="font-semibold text-amber-200">
+                Not by event end
+              </span>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    </details>
+  {/if}
 
   <button
     type="button"

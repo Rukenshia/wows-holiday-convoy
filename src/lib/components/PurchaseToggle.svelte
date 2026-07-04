@@ -1,6 +1,7 @@
 <script lang="ts">
   import CurrencyInput from './CurrencyInput.svelte';
-  import { formatNumber } from '$lib/calculator/format';
+  import { formatNumber, formatShortDate } from '$lib/calculator/format';
+  import type { ScheduledPurchase } from '$lib/calculator/tokens';
 
   let {
     id,
@@ -12,7 +13,8 @@
     tokenCost,
     max,
     step = 1,
-    value = $bindable(0)
+    value = $bindable(0),
+    schedule = []
   }: {
     id: string;
     icon?: string;
@@ -24,12 +26,34 @@
     max?: number;
     step?: number;
     value: number;
+    schedule?: ScheduledPurchase[];
   } = $props();
 
   let tokensSpent = $derived(value * tokenCost);
   let conversionRate = $derived(
     `${formatNumber(tokenCost)} tokens per ${unit}`
   );
+  let packScheduleSummary = $derived.by(() => {
+    if (value <= 0) {
+      return null;
+    }
+
+    const affordablePacks = schedule.filter((purchase) => purchase.affordable);
+    if (affordablePacks.length === value) {
+      const lastPack = affordablePacks.at(-1);
+      if (lastPack?.dateIso !== null && lastPack?.dateIso !== undefined) {
+        return {
+          status: 'ok',
+          text: `All ${formatNumber(value)} pack${value === 1 ? '' : 's'} affordable · last on ${formatShortDate(lastPack.dateIso)}`
+        };
+      }
+    }
+
+    return {
+      status: 'warning',
+      text: `${formatNumber(affordablePacks.length)} of ${formatNumber(value)} packs affordable by event end`
+    };
+  });
 </script>
 
 <div
@@ -83,5 +107,16 @@
     <span class="text-lg font-bold text-cyan-100">
       {formatNumber(tokensSpent)}
     </span>
+    {#if packScheduleSummary !== null}
+      <span
+        class={`mt-1 block text-xs font-semibold ${
+          packScheduleSummary.status === 'ok'
+            ? 'text-cyan-200'
+            : 'text-amber-200'
+        }`}
+      >
+        {packScheduleSummary.text}
+      </span>
+    {/if}
   </div>
 </div>

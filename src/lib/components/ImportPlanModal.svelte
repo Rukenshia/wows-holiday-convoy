@@ -1,6 +1,9 @@
 <script lang="ts">
   import { formatNumber } from '$lib/calculator/format';
-  import { projectHolidayConvoy } from '$lib/calculator/tokens';
+  import {
+    projectHolidayConvoy,
+    type ScheduledPurchase
+  } from '$lib/calculator/tokens';
   import { toProjectionInput, type PlanInputs } from '$lib/plans/model';
   import { shipShopOffers } from '$lib/shop/generated-ship-offers';
   import TokenBreakdownBar from './TokenBreakdownBar.svelte';
@@ -20,6 +23,12 @@
   } = $props();
 
   let projection = $derived(projectHolidayConvoy(toProjectionInput(inputs)));
+  let scheduledDoubloonPackSpend = $derived(
+    scheduledSpend(projection.purchaseSchedule.purchases, 'doubloonPack')
+  );
+  let scheduledShipSpend = $derived(
+    scheduledSpend(projection.purchaseSchedule.purchases, 'ship')
+  );
   let battlesLabel = $derived(
     inputs.dailyBattles >= 5 ? '5+' : `${inputs.dailyBattles}`
   );
@@ -45,6 +54,19 @@
     (inputs.includeDoubloonPacks && inputs.doubloonPacks > 0) ||
       selectedShips.length > 0
   );
+
+  function scheduledSpend(
+    purchases: ScheduledPurchase[],
+    kind: ScheduledPurchase['kind']
+  ): number {
+    return purchases.reduce(
+      (total, purchase) =>
+        purchase.kind === kind && purchase.affordable
+          ? total + purchase.tokenCost
+          : total,
+      0
+    );
+  }
 </script>
 
 <div class="fixed inset-0 z-40 flex items-center justify-center p-4">
@@ -77,9 +99,7 @@
       </div>
       <div class="border border-white/15 bg-slate-950/40 p-3 text-center">
         <div class="text-lg font-bold text-white">{battlesLabel}</div>
-        <div class="mt-0.5 text-xs uppercase text-cyan-50/60">
-          Battles/day
-        </div>
+        <div class="mt-0.5 text-xs uppercase text-cyan-50/60">Battles/day</div>
       </div>
       <div class="border border-white/15 bg-slate-950/40 p-3 text-center">
         <div class="text-lg font-bold text-white">
@@ -95,7 +115,10 @@
         · converting
         <span class="font-semibold text-white">
           {resources
-            .map((resource) => `${formatNumber(resource.value)} ${resource.label.toLowerCase()}`)
+            .map(
+              (resource) =>
+                `${formatNumber(resource.value)} ${resource.label.toLowerCase()}`
+            )
             .join(', ')}
         </span>
       {/if}
@@ -126,8 +149,8 @@
       <TokenBreakdownBar
         missionTokens={projection.missionTokens}
         resourceTokens={projection.resourceTokens}
-        doubloonPackCost={projection.doubloonPackCost}
-        shipPurchaseCost={projection.shipPurchaseCost}
+        doubloonPackCost={scheduledDoubloonPackSpend}
+        shipPurchaseCost={scheduledShipSpend}
         net={projection.projectedTokens}
         netLabel="Projected tokens"
       />

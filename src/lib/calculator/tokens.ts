@@ -63,7 +63,32 @@ export interface ProjectionResult {
   shipPurchaseCost: number;
   projectedTokens: number;
   leftoverCredits: number;
+  purchaseSchedule: PurchaseSchedule;
   goal: GoalProjection | null;
+}
+
+export interface ScheduledPurchase {
+  kind: 'ship' | 'doubloonPack';
+  key: string;
+  name: string;
+  tokenCost: number;
+  affordable: boolean;
+  elapsedDays: number | null;
+  dateIso: string | null;
+  balanceAfter: number | null;
+}
+
+export interface PurchaseSchedule {
+  purchases: ScheduledPurchase[];
+  spentTokens: number;
+  unaffordableTokens: number;
+}
+
+interface PurchaseRequest {
+  kind: 'ship' | 'doubloonPack';
+  key: string;
+  name: string;
+  tokenCost: number;
 }
 
 export const defaultCalculatorInput: CalculatorInput = {
@@ -173,14 +198,87 @@ export function calculateShipPurchaseCost(
   );
 }
 
+export function schedulePurchases(input: ProjectionInput): PurchaseSchedule {
+  const purchases = buildPurchaseRequests(input);
+  const availableDays = getDefaultAvailableDays(input.now);
+  const daysPerWeek = clampDaysPerWeek(input.daysPerWeek);
+  const effectivePlayDays = calculateEffectivePlayDays(
+    input,
+    availableDays,
+    daysPerWeek
+  );
+  const playDaysAfter = createPlayDaysAfter(
+    input.paceMode,
+    daysPerWeek,
+    effectivePlayDays
+  );
+  const dailyTokens = calculateDailyTokens(input.battlesPerDay);
+  const base = calculateHolidayConvoy({
+    dailyBattles: input.battlesPerDay,
+    daysPlayed: 0,
+    coal: input.coal,
+    steel: input.steel,
+    researchPoints: input.researchPoints,
+    doubloonPacks: 0,
+    selectedShipIds: []
+  });
+  const earnedTokensAt = (elapsedDays: number): number =>
+    base.totalResourceTokens + dailyTokens * playDaysAfter(elapsedDays);
+
+  let cursor = 0;
+  let spentTokens = 0;
+  let unaffordableTokens = 0;
+  const scheduled = purchases.map((purchase): ScheduledPurchase => {
+    let scheduledDay: number | null = null;
+    for (
+      let elapsedDays = cursor;
+      elapsedDays <= availableDays;
+      elapsedDays += 1
+    ) {
+      if (earnedTokensAt(elapsedDays) - spentTokens >= purchase.tokenCost) {
+        scheduledDay = elapsedDays;
+        break;
+      }
+    }
+
+    if (scheduledDay === null) {
+      unaffordableTokens += purchase.tokenCost;
+      return {
+        ...purchase,
+        affordable: false,
+        elapsedDays: null,
+        dateIso: null,
+        balanceAfter: null
+      };
+    }
+
+    spentTokens += purchase.tokenCost;
+    cursor = scheduledDay;
+
+    return {
+      ...purchase,
+      affordable: true,
+      elapsedDays: scheduledDay,
+      dateIso: dateIsoForElapsedDay(scheduledDay, input.now),
+      balanceAfter: earnedTokensAt(scheduledDay) - spentTokens
+    };
+  });
+
+  return {
+    purchases: scheduled,
+    spentTokens,
+    unaffordableTokens
+  };
+}
+
 export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
   const availableDays = getDefaultAvailableDays(input.now);
   const daysPerWeek = clampDaysPerWeek(input.daysPerWeek);
-
-  const effectivePlayDays =
-    input.paceMode === 'perWeek'
-      ? Math.min(availableDays, Math.floor((availableDays / 7) * daysPerWeek))
-      : clampWholeNumber(input.totalDays ?? 0, 0, availableDays);
+  const effectivePlayDays = calculateEffectivePlayDays(
+    input,
+    availableDays,
+    daysPerWeek
+  );
 
   const projection = calculateHolidayConvoy({
     dailyBattles: input.battlesPerDay,
@@ -191,6 +289,8 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
     doubloonPacks: input.doubloonPacks,
     selectedShipIds: input.selectedShipIds ?? []
   });
+  const purchaseSchedule = schedulePurchases(input);
+  const projectedTokens = projection.grossTokens - purchaseSchedule.spentTokens;
 
   const goal =
     input.targetTokens === undefined
@@ -202,9 +302,8 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
           daysPerWeek,
           effectivePlayDays,
           totalResourceTokens: projection.totalResourceTokens,
-          purchaseCost:
-            projection.doubloonPackCost + projection.shipPurchaseCost,
-          projectedTokens: projection.remainingTokens,
+          purchaseCost: purchaseSchedule.spentTokens,
+          projectedTokens,
           now: input.now
         });
 
@@ -216,8 +315,9 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
     grossTokens: projection.grossTokens,
     doubloonPackCost: projection.doubloonPackCost,
     shipPurchaseCost: projection.shipPurchaseCost,
-    projectedTokens: projection.remainingTokens,
-    leftoverCredits: projection.leftoverCredits,
+    projectedTokens,
+    leftoverCredits: projectedTokens * holidayConvoyEvent.leftoverCreditRate,
+    purchaseSchedule,
     goal
   };
 }
@@ -381,10 +481,11 @@ export interface TimelinePoint {
  *
  * Point semantics: the first point sits on the reference start date with
  * zero play days (resources are counted upfront since they are already
- * owned); every later point represents the end of `c` elapsed calendar
- * days. Weekly pacing assumes the first `daysPerWeek` days of each week
- * are played, matching the reach-date projection. The final point always
- * equals `projectHolidayConvoy(input).projectedTokens`.
+ * owned); scheduled purchases are subtracted on the day they become
+ * affordable. Every later point represents the end of `c` elapsed calendar
+ * days. Weekly pacing assumes the first `daysPerWeek` days of each week are
+ * played, matching the reach-date projection. The final point always equals
+ * `projectHolidayConvoy(input).projectedTokens`.
  */
 export function projectTokenTimeline(
   input: ProjectionInput,
@@ -393,8 +494,8 @@ export function projectTokenTimeline(
   const sampleEveryDays = Math.max(1, options.sampleEveryDays ?? 7);
   const availableDays = getDefaultAvailableDays(input.now);
   const daysPerWeek = clampDaysPerWeek(input.daysPerWeek);
-  const startUtc = getReferenceStartUtc(input.now);
   const dailyTokens = calculateDailyTokens(input.battlesPerDay);
+  const purchaseSchedule = schedulePurchases(input);
 
   const base = calculateHolidayConvoy({
     dailyBattles: input.battlesPerDay,
@@ -406,36 +507,38 @@ export function projectTokenTimeline(
     selectedShipIds: input.selectedShipIds ?? []
   });
 
-  const effectivePlayDays =
-    input.paceMode === 'perWeek'
-      ? Math.min(availableDays, Math.floor((availableDays / 7) * daysPerWeek))
-      : clampWholeNumber(input.totalDays ?? 0, 0, availableDays);
-
-  const playDaysAfter = (elapsedDays: number): number => {
-    const uncapped =
-      input.paceMode === 'perWeek'
-        ? Math.floor(elapsedDays / 7) * daysPerWeek +
-          Math.min(elapsedDays % 7, daysPerWeek)
-        : elapsedDays;
-
-    return Math.min(effectivePlayDays, uncapped);
-  };
+  const effectivePlayDays = calculateEffectivePlayDays(
+    input,
+    availableDays,
+    daysPerWeek
+  );
+  const playDaysAfter = createPlayDaysAfter(
+    input.paceMode,
+    daysPerWeek,
+    effectivePlayDays
+  );
+  const spentByDay = (elapsedDays: number): number =>
+    purchaseSchedule.purchases.reduce(
+      (total, purchase) =>
+        purchase.affordable &&
+        purchase.elapsedDays !== null &&
+        purchase.elapsedDays <= elapsedDays
+          ? total + purchase.tokenCost
+          : total,
+      0
+    );
 
   const pointAt = (elapsedDays: number): TimelinePoint => {
     const playDaysElapsed = playDaysAfter(elapsedDays);
-    const dateOffset = Math.max(0, elapsedDays - 1);
 
     return {
-      dateIso: new Date(startUtc + dateOffset * 86_400_000)
-        .toISOString()
-        .slice(0, 10),
+      dateIso: dateIsoForElapsedDay(elapsedDays, input.now),
       playDaysElapsed,
       cumulativeTokens: Math.max(
         0,
         base.totalResourceTokens +
           dailyTokens * playDaysElapsed -
-          base.doubloonPackCost -
-          base.shipPurchaseCost
+          spentByDay(elapsedDays)
       )
     };
   };
@@ -444,21 +547,85 @@ export function projectTokenTimeline(
     return [pointAt(0)];
   }
 
-  const points = [pointAt(0)];
+  const elapsedDaysToSample = new Set<number>([
+    0,
+    ...purchaseSchedule.purchases.flatMap((purchase) =>
+      purchase.affordable && purchase.elapsedDays !== null
+        ? [purchase.elapsedDays]
+        : []
+    )
+  ]);
   for (
     let elapsedDays = sampleEveryDays;
     elapsedDays < availableDays;
     elapsedDays += sampleEveryDays
   ) {
-    points.push(pointAt(elapsedDays));
+    elapsedDaysToSample.add(elapsedDays);
   }
-  points.push(pointAt(availableDays));
+  elapsedDaysToSample.add(availableDays);
 
-  return points;
+  return [...elapsedDaysToSample].sort((a, b) => a - b).map(pointAt);
 }
 
 function clampDaysPerWeek(value = 7): number {
   return Math.min(Math.max(Math.floor(value), 1), 7);
+}
+
+function buildPurchaseRequests(input: ProjectionInput): PurchaseRequest[] {
+  const selectedShipIds = new Set(input.selectedShipIds ?? []);
+  const shipPurchases = shipShopOffers
+    .filter((offer) => selectedShipIds.has(offer.id))
+    .map(
+      (offer): PurchaseRequest => ({
+        kind: 'ship',
+        key: `ship-${offer.id}`,
+        name: offer.name,
+        tokenCost: offer.tokenCost
+      })
+    );
+  const packCount = clampWholeNumber(
+    input.doubloonPacks,
+    0,
+    holidayConvoyEvent.doubloonPacks.length
+  );
+  const packPurchases = holidayConvoyEvent.doubloonPacks
+    .slice(0, packCount)
+    .map(
+      (pack, index): PurchaseRequest => ({
+        kind: 'doubloonPack',
+        key: `pack-${index}`,
+        name: `Doubloon pack (${pack.update})`,
+        tokenCost: holidayConvoyEvent.doubloonPackTokenCost
+      })
+    );
+
+  return [...shipPurchases, ...packPurchases];
+}
+
+function calculateEffectivePlayDays(
+  input: ProjectionInput,
+  availableDays: number,
+  daysPerWeek: number
+): number {
+  return input.paceMode === 'perWeek'
+    ? Math.min(availableDays, Math.floor((availableDays / 7) * daysPerWeek))
+    : clampWholeNumber(input.totalDays ?? 0, 0, availableDays);
+}
+
+function createPlayDaysAfter(
+  paceMode: ProjectionInput['paceMode'],
+  daysPerWeek: number,
+  effectivePlayDays: number
+): (elapsedDays: number) => number {
+  return (elapsedDays: number): number => {
+    const uncapped =
+      paceMode === 'perWeek'
+        ? Math.floor(elapsedDays / 7) * daysPerWeek +
+          Math.min(elapsedDays % 7, daysPerWeek)
+        : elapsedDays;
+
+    return Math.min(effectivePlayDays, uncapped);
+  };
 }
 
 function computeReachDateIso(
@@ -472,6 +639,13 @@ function computeReachDateIso(
   const reachUtc =
     getReferenceStartUtc(now) + (calendarDaysNeeded - 1) * 86_400_000;
   return new Date(reachUtc).toISOString().slice(0, 10);
+}
+
+function dateIsoForElapsedDay(elapsedDays: number, now?: Date): string {
+  const dateOffset = Math.max(0, elapsedDays - 1);
+  return new Date(getReferenceStartUtc(now) + dateOffset * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 }
 
 export function getReferenceStartUtc(now = new Date()): number {

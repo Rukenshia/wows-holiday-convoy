@@ -4,6 +4,7 @@
     name: string;
     color: string;
     points: { dateIso: string; cumulativeTokens: number }[];
+    markers?: { dateIso: string; cumulativeTokens: number; label: string }[];
   }
 
   export interface GoalLine {
@@ -112,6 +113,24 @@
       .join(' ');
   }
 
+  function markerLabelAnchor(dateIso: string): 'start' | 'end' {
+    return x(toUtc(dateIso)) > width - inset.right - 130 ? 'end' : 'start';
+  }
+
+  function markerLabelX(dateIso: string): number {
+    const markerX = x(toUtc(dateIso));
+    return markerLabelAnchor(dateIso) === 'end' ? markerX - 8 : markerX + 8;
+  }
+
+  function markerLabelY(tokens: number, index: number): number {
+    const markerY = y(tokens);
+    const offset = index % 2 === 0 ? -8 : 16;
+    return Math.min(
+      height - inset.bottom - 4,
+      Math.max(inset.top + 11, markerY + offset)
+    );
+  }
+
   function niceCeil(value: number): number {
     const magnitude = 10 ** Math.floor(Math.log10(value));
     for (const factor of [1, 2, 2.5, 5, 10]) {
@@ -211,6 +230,36 @@
           fill={s.color}
         />
       {/if}
+      {#each s.markers ?? [] as marker, markerIndex (`${s.id}-${marker.dateIso}-${marker.label}`)}
+        <circle
+          cx={x(toUtc(marker.dateIso))}
+          cy={y(marker.cumulativeTokens)}
+          r={compact ? 2.5 : 3.5}
+          fill="#0f172a"
+          stroke={s.color}
+          stroke-width="2"
+        >
+          {#if !compact}
+            <title>{marker.label}</title>
+          {/if}
+        </circle>
+        {#if !compact}
+          <text
+            x={markerLabelX(marker.dateIso)}
+            y={markerLabelY(marker.cumulativeTokens, markerIndex)}
+            text-anchor={markerLabelAnchor(marker.dateIso)}
+            font-size="10"
+            font-weight="700"
+            fill={s.color}
+            stroke="#0f172a"
+            stroke-width="3"
+            stroke-linejoin="round"
+            paint-order="stroke"
+          >
+            {marker.label}
+          </text>
+        {/if}
+      {/each}
     {/each}
   </svg>
 

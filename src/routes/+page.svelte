@@ -19,7 +19,8 @@
   import { formatNumber } from '$lib/calculator/format';
   import {
     calculateDailyTokens,
-    projectHolidayConvoy
+    projectHolidayConvoy,
+    type ScheduledPurchase
   } from '$lib/calculator/tokens';
   import {
     createPlan,
@@ -79,6 +80,11 @@
   let plan = $derived(planStore.active);
   let projection = $derived(
     projectHolidayConvoy(toProjectionInput(plan, planStore.goal))
+  );
+  let doubloonPackSchedule = $derived(
+    projection.purchaseSchedule.purchases.filter(
+      (purchase) => purchase.kind === 'doubloonPack'
+    )
   );
 
   $effect(() => {
@@ -225,6 +231,14 @@
         shipId
       ];
     }
+  }
+
+  function scheduleForShip(shipId: number): ScheduledPurchase | null {
+    return (
+      projection.purchaseSchedule.purchases.find(
+        (purchase) => purchase.key === `ship-${shipId}`
+      ) ?? null
+    );
   }
 
   function updateBattlePeriod(event: Event): void {
@@ -617,6 +631,7 @@
               <ShipPurchaseToggle
                 {offer}
                 selected={plan.selectedShipIds.includes(offer.id)}
+                scheduled={scheduleForShip(offer.id)}
                 onToggle={() => toggleShipPurchase(offer.id)}
               />
             {/each}
@@ -641,6 +656,7 @@
             help={`${holidayConvoyEvent.doubloonPacks.length} packs are configured for this event.`}
             tokenCost={holidayConvoyEvent.doubloonPackTokenCost}
             max={holidayConvoyEvent.doubloonPacks.length}
+            schedule={doubloonPackSchedule}
             bind:value={plan.doubloonPacks}
           />
         </div>

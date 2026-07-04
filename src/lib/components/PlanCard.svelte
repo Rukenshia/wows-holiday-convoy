@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatNumber } from '$lib/calculator/format';
+  import { formatNumber, formatShortDate } from '$lib/calculator/format';
   import type {
     GoalPaceAdvice,
     ProjectionResult
@@ -25,12 +25,6 @@
   let renaming = $state(false);
   let draftName = $state('');
   let confirmingDelete = $state(false);
-
-  const dateFormat = new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC'
-  });
 
   let goalEnabled = $derived(
     planStore.goal.enabled && projection.goal !== null
@@ -59,7 +53,7 @@
           ? ` · +${formatNumber(goal.surplusTokens)} over`
           : '';
       if (goal.reachDateIso !== null) {
-        return `Goal by ${formatReachDate(goal.reachDateIso)}${surplus}`;
+        return `Goal by ${formatShortDate(goal.reachDateIso)}${surplus}`;
       }
       return `Goal in ${formatNumber(goal.playDaysNeeded)} days${surplus}`;
     }
@@ -77,11 +71,6 @@
       return ` · ${formatNumber(advice.totalDays)} total days reaches it`;
     }
     return ` · ${advice.battlesPerDay} battles/day reaches it`;
-  }
-
-  function formatReachDate(iso: string): string {
-    const [year, month, day] = iso.split('-').map(Number);
-    return dateFormat.format(Date.UTC(year, month - 1, day));
   }
 
   function select(): void {
