@@ -2,6 +2,7 @@
   import { slide } from 'svelte/transition';
   import Box from './Box.svelte';
   import ComparisonChart, { type ChartSeries } from './ComparisonChart.svelte';
+  import GoalTracker from './GoalTracker.svelte';
   import PlanCard from './PlanCard.svelte';
   import TokenBreakdownBar from './TokenBreakdownBar.svelte';
   import { formatNumber, formatShortDate } from '$lib/calculator/format';
@@ -83,7 +84,9 @@
 </script>
 
 <Box variant="light" padding="p-4 sm:p-5">
-  <div class="space-y-2">
+  <GoalTracker />
+
+  <div class="mt-4 space-y-2">
     {#each comparisons as { plan, projection } (plan.id)}
       <PlanCard
         {plan}

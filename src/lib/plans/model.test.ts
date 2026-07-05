@@ -34,6 +34,9 @@ describe('plan defaults', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
+      ownedCoal: 0,
+      ownedSteel: 0,
+      ownedResearchPoints: 0,
       includeDoubloonPacks: false,
       doubloonPacks: 0,
       selectedShipIds: []
@@ -102,7 +105,7 @@ describe('plan storage', () => {
   it('rejects missing, corrupt, and unversioned payloads', () => {
     expect(parseStoredPlans(null)).toBeNull();
     expect(parseStoredPlans('not json')).toBeNull();
-    expect(parseStoredPlans('{"version":4,"plans":[]}')).toBeNull();
+    expect(parseStoredPlans('{"version":5,"plans":[]}')).toBeNull();
     expect(
       parseStoredPlans('{"version":1,"activeId":"x","plans":[]}')
     ).toBeNull();
@@ -132,6 +135,24 @@ describe('plan storage', () => {
     expect(parsed?.plans[0].selectedShipIds).toEqual([]);
   });
 
+  it('migrates v3 plans with no owned resource hints', () => {
+    const plan = makePlan();
+    const oldPlan = { ...plan } as Record<string, unknown>;
+    delete oldPlan.ownedCoal;
+    delete oldPlan.ownedSteel;
+    delete oldPlan.ownedResearchPoints;
+    const raw = JSON.stringify({
+      version: 3,
+      activeId: plan.id,
+      plans: [oldPlan]
+    });
+
+    const parsed = parseStoredPlans(raw);
+    expect(parsed?.plans[0].ownedCoal).toBe(0);
+    expect(parsed?.plans[0].ownedSteel).toBe(0);
+    expect(parsed?.plans[0].ownedResearchPoints).toBe(0);
+  });
+
   it('sanitizes out-of-range and malformed plan fields', () => {
     const sanitized = sanitizePlan({
       ...makePlan(),
@@ -140,6 +161,9 @@ describe('plan storage', () => {
       totalDays: -4,
       doubloonPacks: 42,
       coal: -100,
+      ownedCoal: -50,
+      ownedSteel: 123.8,
+      ownedResearchPoints: Number.POSITIVE_INFINITY,
       paceMode: 'weird',
       battleStyle: 'nope',
       colorIndex: -3,
@@ -152,6 +176,9 @@ describe('plan storage', () => {
     expect(sanitized?.totalDays).toBe(0);
     expect(sanitized?.doubloonPacks).toBe(7);
     expect(sanitized?.coal).toBe(0);
+    expect(sanitized?.ownedCoal).toBe(0);
+    expect(sanitized?.ownedSteel).toBe(123);
+    expect(sanitized?.ownedResearchPoints).toBe(0);
     expect(sanitized?.paceMode).toBe('perWeek');
     expect(sanitized?.battleStyle).toBe('max');
     expect(sanitized?.colorIndex).toBe(0);

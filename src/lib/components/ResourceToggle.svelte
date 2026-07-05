@@ -13,7 +13,11 @@
     help,
     conversion,
     step = 1,
-    value = $bindable(0)
+    value = $bindable(0),
+    showOwned = false,
+    owned = $bindable(0),
+    ownedLabel = 'You own',
+    ownedHelp = 'Optional; improves recommendations.'
   }: {
     id: string;
     icon?: string;
@@ -24,6 +28,10 @@
     conversion: ResourceConversion;
     step?: number;
     value: number;
+    showOwned?: boolean;
+    owned?: number;
+    ownedLabel?: string;
+    ownedHelp?: string;
   } = $props();
 
   let tokens = $derived(calculateResourceTokens(value, conversion));
@@ -45,7 +53,11 @@
 </script>
 
 <div
-  class="grid gap-4 bg-slate-950/20 px-4 py-4 transition sm:grid-cols-[minmax(11rem,1.1fr)_minmax(9rem,0.8fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)] sm:items-center sm:px-5"
+  class={`grid gap-4 bg-slate-950/20 px-4 py-4 transition sm:items-center sm:px-5 ${
+    showOwned
+      ? 'sm:grid-cols-[minmax(10rem,1fr)_minmax(8rem,0.8fr)_minmax(11rem,1fr)_minmax(11rem,1fr)_minmax(8rem,0.7fr)]'
+      : 'sm:grid-cols-[minmax(11rem,1.1fr)_minmax(9rem,0.8fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)]'
+  }`}
 >
   <div class="min-w-0">
     <span
@@ -85,6 +97,25 @@
       hideLabel
     />
   </div>
+
+  {#if showOwned}
+    <div>
+      <span
+        class="heading mb-1 block text-xs font-semibold uppercase text-cyan-100/55 sm:hidden"
+      >
+        You own
+      </span>
+      <CurrencyInput
+        id={`${id}-owned`}
+        label={ownedLabel}
+        bind:value={owned}
+        min={0}
+        {step}
+        help={ownedHelp}
+        hideLabel
+      />
+    </div>
+  {/if}
 
   <div>
     <span

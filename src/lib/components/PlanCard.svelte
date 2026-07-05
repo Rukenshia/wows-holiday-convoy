@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatNumber } from '$lib/calculator/format';
+  import { goalCost } from '$lib/calculator/recommendations';
   import type { ProjectionResult } from '$lib/calculator/tokens';
   import { planColor, type Plan } from '$lib/plans/model';
   import { shareUi } from '$lib/plans/share-ui.svelte';
@@ -90,6 +91,12 @@
           plan.selectedShipIds.length === 1 ? '' : 's'
         }`
   );
+  let planGoalCost = $derived(goalCost(plan));
+  let coveragePercent = $derived(
+    planGoalCost === 0
+      ? 0
+      : Math.min(999, Math.round((projection.grossTokens / planGoalCost) * 100))
+  );
 </script>
 
 <div
@@ -152,8 +159,15 @@
           {/if}
         {/if}
       </span>
-      <span class="shrink-0 text-lg font-bold text-white">
+      <span
+        class="flex shrink-0 items-baseline gap-2 text-lg font-bold text-white"
+      >
         {formatNumber(projection.projectedTokens)}
+        {#if planGoalCost > 0}
+          <span class="text-xs font-semibold text-cyan-100/65">
+            {coveragePercent}%
+          </span>
+        {/if}
       </span>
     </div>
 

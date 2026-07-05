@@ -17,12 +17,14 @@
   import Title from '$lib/components/Title.svelte';
   import { earningDays, holidayConvoyEvent } from '$lib/calculator/event';
   import { formatNumber } from '$lib/calculator/format';
+  import { goalCost as calculateGoalCost } from '$lib/calculator/recommendations';
   import {
     calculateDailyTokens,
     projectHolidayConvoy,
     type ScheduledPurchase
   } from '$lib/calculator/tokens';
   import {
+    battleStylePresets,
     createPlan,
     nextColorIndex,
     planColor,
@@ -51,16 +53,6 @@
   const sessionStorageKey = 'wows-holiday-convoy:wargaming-session';
   const realmStorageKey = 'wows-holiday-convoy:wargaming-realm';
   const daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
-  const battleStyles = [
-    { id: 'casual', label: '1', note: 'battle/day', battles: 1 },
-    { id: 'steady', label: '3', note: 'battles/day', battles: 3 },
-    { id: 'max', label: '5+', note: 'battles/day', battles: 5 }
-  ] satisfies {
-    id: BattleStyle;
-    label: string;
-    note: string;
-    battles: number;
-  }[];
 
   let selectedBattlePeriod = $state<BattlePeriodDays>(30);
   let selectedRealm = $state<WowsRealm>('eu');
@@ -79,6 +71,16 @@
 
   let plan = $derived(planStore.active);
   let projection = $derived(projectHolidayConvoy(toProjectionInput(plan)));
+  let activeGoalCost = $derived(calculateGoalCost(plan));
+  let activeGoalGap = $derived(
+    Math.max(0, activeGoalCost - projection.grossTokens)
+  );
+  let activeGoalCovered = $derived(activeGoalCost > 0 && activeGoalGap === 0);
+  let activeGoalSpare = $derived(
+    activeGoalCost > 0
+      ? Math.max(0, projection.grossTokens - activeGoalCost)
+      : 0
+  );
   let doubloonPackSchedule = $derived(
     projection.purchaseSchedule.purchases.filter(
       (purchase) => purchase.kind === 'doubloonPack'
@@ -213,7 +215,7 @@
 
   function selectBattleStyle(style: BattleStyle): void {
     planStore.active.battleStyle = style;
-    const preset = battleStyles.find((option) => option.id === style);
+    const preset = battleStylePresets.find((option) => option.id === style);
     if (preset !== undefined) {
       planStore.active.dailyBattles = preset.battles;
     }
@@ -337,14 +339,74 @@
 
   <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
     <section class="space-y-6">
-      <!-- Step 1: pace -->
+      <!-- Step 1: goals -->
       <Box variant="light" padding="p-5 sm:p-7">
         <div class="flex items-start gap-3">
           {@render stepBadge(1)}
           <Title size="text-2xl sm:text-3xl">
-            How much will you play?
+            What do you want to buy?
             {#snippet subtitle()}
-              Your daily battles and play days drive tokens.
+              Pick your convoy goals first.
+            {/snippet}
+          </Title>
+        </div>
+
+        {#if shipShopOffers.length > 0}
+          <div class="mt-5 grid grid-cols-1 gap-3 xl:grid-cols-2">
+            {#each shipShopOffers as offer (offer.id)}
+              <ShipPurchaseToggle
+                {offer}
+                selected={plan.selectedShipIds.includes(offer.id)}
+                scheduled={scheduleForShip(offer.id)}
+                onToggle={() => toggleShipPurchase(offer.id)}
+              />
+            {/each}
+          </div>
+        {/if}
+
+        <div class="mt-5 overflow-hidden border border-white/15">
+          <div
+            class="heading hidden grid-cols-[minmax(11rem,1.1fr)_minmax(9rem,0.8fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)] gap-4 border-b border-white/15 bg-white/[0.04] px-5 py-3 text-xs font-semibold uppercase text-cyan-100/65 sm:grid"
+          >
+            <span>Item</span>
+            <span>Cost</span>
+            <span>Amount</span>
+            <span>Tokens</span>
+          </div>
+          <PurchaseToggle
+            id="doubloon-packs"
+            icon={dubloonIcon}
+            label="Doubloon pack"
+            unit="pack"
+            inputLabel="Doubloon packs"
+            help={`${holidayConvoyEvent.doubloonPacks.length} packs are configured for this event.`}
+            tokenCost={holidayConvoyEvent.doubloonPackTokenCost}
+            max={holidayConvoyEvent.doubloonPacks.length}
+            schedule={doubloonPackSchedule}
+            bind:value={plan.doubloonPacks}
+          />
+        </div>
+
+        <div
+          class="mt-4 flex items-center justify-end border-t border-white/15 pt-4 text-sm text-cyan-50/70"
+        >
+          <span>
+            Goal total:
+            <strong class="text-white"
+              >{formatNumber(activeGoalCost)} tokens</strong
+            >
+          </span>
+        </div>
+      </Box>
+
+      <!-- Step 2: pace -->
+      <Box variant="dark" padding="p-5 sm:p-7">
+        <div class="flex items-start gap-3">
+          {@render stepBadge(2)}
+          <Title size="text-2xl sm:text-3xl">
+            How much can you play?
+            {#snippet subtitle()}
+              Your daily battles and play days fill the goals above.
             {/snippet}
           </Title>
         </div>
@@ -448,7 +510,7 @@
             {/if}
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {#each battleStyles as style (style.id)}
+              {#each battleStylePresets as style (style.id)}
                 <button
                   type="button"
                   class={`border px-3 py-3 text-center transition ${plan.battleStyle === style.id ? 'border-cyan-200 bg-cyan-200 text-slate-950' : 'border-white/20 bg-slate-950/35 text-cyan-50 hover:bg-white/10'}`}
@@ -537,25 +599,27 @@
         </div>
       </Box>
 
-      <!-- Step 2: resources -->
-      <Box variant="dark" padding="p-5 sm:p-6">
+      <!-- Step 3: resources -->
+      <Box variant="subtle" padding="p-5 sm:p-6">
         <div class="flex items-start gap-3">
-          {@render stepBadge(2)}
+          {@render stepBadge(3)}
           <Title size="text-2xl sm:text-3xl">
-            What will you convert?
+            What can you convert?
             {#snippet subtitle()}
-              Trade stockpiled resources for tokens.
+              Trade stockpiled resources for tokens. Owned amounts are optional
+              and shape recommendations.
             {/snippet}
           </Title>
         </div>
 
         <div class="mt-5 overflow-hidden border border-white/15">
           <div
-            class="heading hidden grid-cols-[minmax(11rem,1.1fr)_minmax(9rem,0.8fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)] gap-4 border-b border-white/15 bg-white/[0.04] px-5 py-3 text-xs font-semibold uppercase text-cyan-100/65 sm:grid"
+            class="heading hidden grid-cols-[minmax(10rem,1fr)_minmax(8rem,0.8fr)_minmax(11rem,1fr)_minmax(11rem,1fr)_minmax(8rem,0.7fr)] gap-4 border-b border-white/15 bg-white/[0.04] px-5 py-3 text-xs font-semibold uppercase text-cyan-100/65 sm:grid"
           >
             <span>Resource</span>
             <span>Rate</span>
             <span>Amount</span>
+            <span>You own</span>
             <span>Tokens</span>
           </div>
           <ResourceToggle
@@ -567,7 +631,10 @@
             help="10 coal gives 3 tokens, capped at 650,000 coal."
             conversion={holidayConvoyEvent.resourceConversions.coal}
             step={5000}
+            showOwned
+            ownedLabel="Coal you own"
             bind:value={plan.coal}
+            bind:owned={plan.ownedCoal}
           />
           <div class="border-t border-white/10">
             <ResourceToggle
@@ -579,7 +646,10 @@
               help="1 steel gives 3 tokens, starting at 500 steel."
               conversion={holidayConvoyEvent.resourceConversions.steel}
               step={500}
+              showOwned
+              ownedLabel="Steel you own"
               bind:value={plan.steel}
+              bind:owned={plan.ownedSteel}
             />
           </div>
           <div class="border-t border-white/10">
@@ -592,58 +662,12 @@
               help="2 research points give 3 tokens, starting at 1,000 points."
               conversion={holidayConvoyEvent.resourceConversions.researchPoints}
               step={1000}
+              showOwned
+              ownedLabel="Research points you own"
               bind:value={plan.researchPoints}
+              bind:owned={plan.ownedResearchPoints}
             />
           </div>
-        </div>
-      </Box>
-
-      <!-- Step 3: optional spending -->
-      <Box variant="subtle" padding="p-5 sm:p-6">
-        <div class="flex items-start gap-3">
-          {@render stepBadge(3)}
-          <Title size="text-2xl sm:text-3xl">
-            What will you buy?
-            {#snippet subtitle()}
-              Spend tokens on doubloon packs and other purchases.
-            {/snippet}
-          </Title>
-        </div>
-
-        {#if shipShopOffers.length > 0}
-          <div class="mt-5 grid grid-cols-1 gap-3 xl:grid-cols-2">
-            {#each shipShopOffers as offer (offer.id)}
-              <ShipPurchaseToggle
-                {offer}
-                selected={plan.selectedShipIds.includes(offer.id)}
-                scheduled={scheduleForShip(offer.id)}
-                onToggle={() => toggleShipPurchase(offer.id)}
-              />
-            {/each}
-          </div>
-        {/if}
-
-        <div class="mt-5 overflow-hidden border border-white/15">
-          <div
-            class="heading hidden grid-cols-[minmax(11rem,1.1fr)_minmax(9rem,0.8fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)] gap-4 border-b border-white/15 bg-white/[0.04] px-5 py-3 text-xs font-semibold uppercase text-cyan-100/65 sm:grid"
-          >
-            <span>Item</span>
-            <span>Cost</span>
-            <span>Amount</span>
-            <span>Tokens</span>
-          </div>
-          <PurchaseToggle
-            id="doubloon-packs"
-            icon={dubloonIcon}
-            label="Doubloon pack"
-            unit="pack"
-            inputLabel="Doubloon packs"
-            help={`${holidayConvoyEvent.doubloonPacks.length} packs are configured for this event.`}
-            tokenCost={holidayConvoyEvent.doubloonPackTokenCost}
-            max={holidayConvoyEvent.doubloonPacks.length}
-            schedule={doubloonPackSchedule}
-            bind:value={plan.doubloonPacks}
-          />
         </div>
       </Box>
     </section>
@@ -672,10 +696,35 @@
         class="h-2 w-2 shrink-0 rounded-full"
         style={`background-color: ${planColor(plan)};`}
       ></span>
-      <span class="truncate">{plan.name} · Projected by event end</span>
+      <span class="truncate">
+        {plan.name} · {activeGoalCost > 0
+          ? 'Goal status'
+          : 'Projected by event end'}
+      </span>
     </span>
-    <span class="block text-xl font-bold text-white">
-      {formatNumber(projection.projectedTokens)}
+    <span
+      class={`block text-xl font-bold ${
+        activeGoalCost > 0
+          ? activeGoalCovered
+            ? 'text-teal-100'
+            : 'text-amber-100'
+          : 'text-white'
+      }`}
+    >
+      {#if activeGoalCost > 0}
+        {#if activeGoalCovered}
+          Goal covered
+          {#if activeGoalSpare > 0}
+            <span class="text-sm text-teal-100/70">
+              · {formatNumber(activeGoalSpare)} spare
+            </span>
+          {/if}
+        {:else}
+          {formatNumber(activeGoalGap)} short
+        {/if}
+      {:else}
+        {formatNumber(projection.projectedTokens)}
+      {/if}
     </span>
   </span>
   <span

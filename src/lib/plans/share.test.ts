@@ -10,6 +10,7 @@ describe('sharing a plan', () => {
       ...defaultPlanInputs(beforeEvent),
       dailyBattles: 3,
       coal: 5000,
+      ownedCoal: 86000,
       selectedShipIds: []
     });
 
@@ -20,6 +21,25 @@ describe('sharing a plan', () => {
     expect(decoded?.name).toBe('Weekend push');
     expect(decoded?.inputs.dailyBattles).toBe(3);
     expect(decoded?.inputs.coal).toBe(5000);
+    expect(decoded?.inputs.ownedCoal).toBe(86000);
+  });
+
+  it('defaults missing owned fields from older v1 share links', () => {
+    const payload = {
+      v: 1,
+      name: 'Old link',
+      inputs: {
+        ...defaultPlanInputs(beforeEvent),
+        ownedCoal: undefined,
+        ownedSteel: undefined,
+        ownedResearchPoints: undefined
+      }
+    };
+    const decoded = decodeSharedPlan(base64UrlEncode(JSON.stringify(payload)));
+
+    expect(decoded?.inputs.ownedCoal).toBe(0);
+    expect(decoded?.inputs.ownedSteel).toBe(0);
+    expect(decoded?.inputs.ownedResearchPoints).toBe(0);
   });
 
   it('clamps tampered out-of-range values on decode', () => {
@@ -48,7 +68,9 @@ describe('sharing a plan', () => {
 
   it('rejects unsupported payload versions', () => {
     const payload = { v: 2, name: 'x', inputs: defaultPlanInputs(beforeEvent) };
-    expect(decodeSharedPlan(base64UrlEncode(JSON.stringify(payload)))).toBeNull();
+    expect(
+      decodeSharedPlan(base64UrlEncode(JSON.stringify(payload)))
+    ).toBeNull();
   });
 });
 

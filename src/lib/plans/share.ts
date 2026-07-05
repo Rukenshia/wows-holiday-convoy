@@ -19,6 +19,9 @@ export function encodePlanForSharing(plan: Plan): string {
       coal: plan.coal,
       steel: plan.steel,
       researchPoints: plan.researchPoints,
+      ownedCoal: plan.ownedCoal,
+      ownedSteel: plan.ownedSteel,
+      ownedResearchPoints: plan.ownedResearchPoints,
       includeDoubloonPacks: plan.includeDoubloonPacks,
       doubloonPacks: plan.doubloonPacks,
       selectedShipIds: plan.selectedShipIds
@@ -64,7 +67,10 @@ export function decodeSharedPlan(
   const sanitized = sanitizePlan({
     id: 'shared-plan',
     colorIndex: 0,
-    name: typeof raw.name === 'string' && raw.name !== '' ? raw.name : 'Shared plan',
+    name:
+      typeof raw.name === 'string' && raw.name !== ''
+        ? raw.name
+        : 'Shared plan',
     ...(typeof raw.inputs === 'object' && raw.inputs !== null ? raw.inputs : {})
   });
 
@@ -72,12 +78,22 @@ export function decodeSharedPlan(
     return null;
   }
 
-  const {
-    id: _id,
-    colorIndex: _colorIndex,
-    name: _name,
-    ...inputs
-  } = sanitized;
+  const inputs: PlanInputs = {
+    dailyBattles: sanitized.dailyBattles,
+    battleStyle: sanitized.battleStyle,
+    paceMode: sanitized.paceMode,
+    daysPerWeek: sanitized.daysPerWeek,
+    totalDays: sanitized.totalDays,
+    coal: sanitized.coal,
+    steel: sanitized.steel,
+    researchPoints: sanitized.researchPoints,
+    ownedCoal: sanitized.ownedCoal,
+    ownedSteel: sanitized.ownedSteel,
+    ownedResearchPoints: sanitized.ownedResearchPoints,
+    includeDoubloonPacks: sanitized.includeDoubloonPacks,
+    doubloonPacks: sanitized.doubloonPacks,
+    selectedShipIds: sanitized.selectedShipIds
+  };
   return { name: sanitized.name, inputs };
 }
 
@@ -88,7 +104,10 @@ function base64UrlEncode(value: string): string {
     binary += String.fromCharCode(byte);
   }
 
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(binary)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 }
 
 function base64UrlDecode(value: string): string {

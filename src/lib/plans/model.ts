@@ -9,6 +9,17 @@ import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 export type PaceMode = 'perWeek' | 'total';
 export type BattleStyle = 'casual' | 'steady' | 'max';
 
+export const battleStylePresets = [
+  { id: 'casual', label: '1', note: 'battle/day', battles: 1 },
+  { id: 'steady', label: '3', note: 'battles/day', battles: 3 },
+  { id: 'max', label: '5+', note: 'battles/day', battles: 5 }
+] satisfies {
+  id: BattleStyle;
+  label: string;
+  note: string;
+  battles: number;
+}[];
+
 export interface PlanInputs {
   dailyBattles: number;
   battleStyle: BattleStyle;
@@ -18,6 +29,9 @@ export interface PlanInputs {
   coal: number;
   steel: number;
   researchPoints: number;
+  ownedCoal: number;
+  ownedSteel: number;
+  ownedResearchPoints: number;
   includeDoubloonPacks: boolean;
   doubloonPacks: number;
   selectedShipIds: number[];
@@ -29,8 +43,8 @@ export interface Plan extends PlanInputs {
   colorIndex: number;
 }
 
-export interface StoredPlansV3 {
-  version: 3;
+export interface StoredPlansV4 {
+  version: 4;
   activeId: string;
   plans: Plan[];
 }
@@ -60,6 +74,9 @@ export function defaultPlanInputs(now?: Date): PlanInputs {
     coal: 0,
     steel: 0,
     researchPoints: 0,
+    ownedCoal: 0,
+    ownedSteel: 0,
+    ownedResearchPoints: 0,
     includeDoubloonPacks: false,
     doubloonPacks: 0,
     selectedShipIds: []
@@ -100,7 +117,7 @@ export function toProjectionInput(plan: PlanInputs): ProjectionInput {
 }
 
 export function serializePlans(plans: Plan[], activeId: string): string {
-  const payload: StoredPlansV3 = { version: 3, activeId, plans };
+  const payload: StoredPlansV4 = { version: 4, activeId, plans };
   return JSON.stringify(payload);
 }
 
@@ -121,7 +138,9 @@ export function parseStoredPlans(
   if (
     typeof payload !== 'object' ||
     payload === null ||
-    ![1, 2, 3].includes((payload as { version?: unknown }).version as number) ||
+    ![1, 2, 3, 4].includes(
+      (payload as { version?: unknown }).version as number
+    ) ||
     !Array.isArray((payload as { plans?: unknown }).plans)
   ) {
     return null;
@@ -130,7 +149,7 @@ export function parseStoredPlans(
   const stored = payload as {
     activeId?: unknown;
     plans: unknown[];
-    version: 1 | 2 | 3;
+    version: 1 | 2 | 3 | 4;
   };
   const plans: Plan[] = [];
   for (const candidate of stored.plans) {
@@ -180,6 +199,14 @@ export function sanitizePlan(value: unknown): Plan | null {
     steel: clampNumber(raw.steel, 0, Number.MAX_SAFE_INTEGER, 0),
     researchPoints: clampNumber(
       raw.researchPoints,
+      0,
+      Number.MAX_SAFE_INTEGER,
+      0
+    ),
+    ownedCoal: clampNumber(raw.ownedCoal, 0, Number.MAX_SAFE_INTEGER, 0),
+    ownedSteel: clampNumber(raw.ownedSteel, 0, Number.MAX_SAFE_INTEGER, 0),
+    ownedResearchPoints: clampNumber(
+      raw.ownedResearchPoints,
       0,
       Number.MAX_SAFE_INTEGER,
       0
