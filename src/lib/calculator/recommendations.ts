@@ -188,7 +188,7 @@ export function recommendConversion(
 
   const setAmounts = resourceAmountsForPlan(plan);
 
-  if (!hasOwnedResources(plan)) {
+  if (!hasSpecifiedOwnedAmounts(plan)) {
     const options = singleResourceOrder.map((resource) =>
       singleResourceRequirement(plan, resource, gap)
     );
@@ -405,11 +405,14 @@ function resourceAmountForTokens(
   );
 }
 
-function hasOwnedResources(plan: PlanInputs): boolean {
+// True once the user has told us any owned amount, including an explicit 0.
+// A specified 0 is a real constraint ("I own none of this"), so it must still
+// switch us out of the unconstrained single-resource mode.
+function hasSpecifiedOwnedAmounts(plan: PlanInputs): boolean {
   return (
-    (plan.ownedCoal ?? 0) > 0 ||
-    (plan.ownedSteel ?? 0) > 0 ||
-    (plan.ownedResearchPoints ?? 0) > 0
+    plan.ownedCoal !== null ||
+    plan.ownedSteel !== null ||
+    plan.ownedResearchPoints !== null
   );
 }
 

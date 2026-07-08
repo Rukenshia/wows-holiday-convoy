@@ -108,7 +108,7 @@ describe('plan storage', () => {
   it('rejects missing, corrupt, and unversioned payloads', () => {
     expect(parseStoredPlans(null)).toBeNull();
     expect(parseStoredPlans('not json')).toBeNull();
-    expect(parseStoredPlans('{"version":5,"plans":[]}')).toBeNull();
+    expect(parseStoredPlans('{"version":6,"plans":[]}')).toBeNull();
     expect(
       parseStoredPlans('{"version":1,"activeId":"x","plans":[]}')
     ).toBeNull();
@@ -156,17 +156,46 @@ describe('plan storage', () => {
     expect(parsed?.plans[0].ownedResearchPoints).toBeNull();
   });
 
-  it('treats legacy prefilled zero owned amounts as unspecified', () => {
-    const sanitized = sanitizePlan({
-      ...makePlan(),
+  it('preserves an explicit zero owned amount on the current storage version', () => {
+    const plan = makePlan({
       ownedCoal: 0,
       ownedSteel: 20000,
-      ownedResearchPoints: 0
+      ownedResearchPoints: null
     });
+    const parsed = parseStoredPlans(serializePlans([plan], plan.id));
+
+    expect(parsed?.plans[0].ownedCoal).toBe(0);
+    expect(parsed?.plans[0].ownedSteel).toBe(20000);
+    expect(parsed?.plans[0].ownedResearchPoints).toBeNull();
+  });
+
+  it('treats legacy prefilled zero owned amounts as unspecified', () => {
+    const sanitized = sanitizePlan(
+      {
+        ...makePlan(),
+        ownedCoal: 0,
+        ownedSteel: 20000,
+        ownedResearchPoints: 0
+      },
+      true
+    );
 
     expect(sanitized?.ownedCoal).toBeNull();
     expect(sanitized?.ownedSteel).toBe(20000);
     expect(sanitized?.ownedResearchPoints).toBeNull();
+  });
+
+  it('migrates legacy stored plans that used zero as the unspecified default', () => {
+    const plan = makePlan({ ownedCoal: 0, ownedSteel: 20000 });
+    const raw = JSON.stringify({
+      version: 4,
+      activeId: plan.id,
+      plans: [plan]
+    });
+
+    const parsed = parseStoredPlans(raw);
+    expect(parsed?.plans[0].ownedCoal).toBeNull();
+    expect(parsed?.plans[0].ownedSteel).toBe(20000);
   });
 
   it('sanitizes out-of-range and malformed plan fields', () => {

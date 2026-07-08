@@ -6,6 +6,7 @@
     type ConversionOption,
     type PlayMoreRecommendation
   } from '$lib/calculator/recommendations';
+  import { resourceGuideUrls } from '$lib/calculator/resource-guides';
   import { planStore } from '$lib/plans/store.svelte';
 
   const resourceLabels: Record<ResourceKind, string> = {
@@ -114,20 +115,12 @@
     return options.map(conversionLabel).join(' + ');
   }
 
-  const resourceGuides = [
-    {
-      label: 'How to earn coal',
-      href: 'https://worldofwarships.eu/en/news/game-guides/pocket-guide-coal/'
-    },
-    {
-      label: 'How to earn steel',
-      href: 'https://worldofwarships.eu/en/news/game-guides/pocket-guide-steel/'
-    },
-    {
-      label: 'How to earn research points',
-      href: 'https://worldofwarships.eu/en/news/game-guides/research-bureau-unique-rewards/'
-    }
-  ];
+  const resourceGuides = (
+    ['coal', 'steel', 'researchPoints'] as ResourceKind[]
+  ).map((resource) => ({
+    label: `How to earn ${resourceLabels[resource]}`,
+    href: resourceGuideUrls[resource]
+  }));
 </script>
 
 <section class="border-b border-white/15 pb-4">
@@ -286,7 +279,7 @@
                         href={guide.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="font-semibold text-cyan-200 underline decoration-cyan-200/40 underline-offset-2 transition hover:text-cyan-100"
+                        class="font-semibold text-amber-100 underline decoration-amber-300/40 underline-offset-2 transition hover:text-amber-50 hover:decoration-amber-200/60"
                       >
                         {guide.label}
                       </a>
@@ -354,39 +347,8 @@
     }
   }
 
-  @keyframes recommendations-dot-pulse {
-    0%,
-    100% {
-      opacity: 0.55;
-      transform: translateY(-50%) scale(0.75);
-    }
-
-    50% {
-      opacity: 1;
-      transform: translateY(-50%) scale(1);
-    }
-  }
-
   .pending-recommendations:not([open]) > .recommendation-summary {
     animation: recommendations-soft-pulse 2.6s ease-in-out infinite;
-  }
-
-  .recommendation-summary::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    right: 0.75rem;
-    width: 0.45rem;
-    height: 0.45rem;
-    border-radius: 9999px;
-    background: #fcd34d;
-    box-shadow: 0 0 0 0.25rem rgba(252, 211, 77, 0.08);
-    opacity: 0;
-    transform: translateY(-50%) scale(0.75);
-  }
-
-  .pending-recommendations:not([open]) > .recommendation-summary::after {
-    animation: recommendations-dot-pulse 2.6s ease-in-out infinite;
   }
 
   @media (prefers-reduced-motion: reduce) {

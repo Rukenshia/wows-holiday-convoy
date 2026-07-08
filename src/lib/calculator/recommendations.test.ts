@@ -208,6 +208,22 @@ describe('conversion recommendations', () => {
     ]);
   });
 
+  it('treats an explicit zero-owned resource as a constraint, not unspecified', () => {
+    // The user said they own no coal, so we must switch to the owned-constrained
+    // mode rather than the single-resource mode that would recommend coal.
+    const recommendation = recommendConversion(
+      makePlan({ ownedCoal: 0 }),
+      25800
+    );
+
+    expect(recommendation?.mode).toBe('ownedMix');
+    expect(recommendation?.mix).toEqual([]);
+    expect(recommendation?.options.map((option) => option.resource)).toEqual([
+      'steel',
+      'researchPoints'
+    ]);
+  });
+
   it('excludes explicitly zero-owned resources from fallbacks', () => {
     const recommendation = recommendConversion(
       makePlan({ ownedCoal: 50000, ownedSteel: 0 }),

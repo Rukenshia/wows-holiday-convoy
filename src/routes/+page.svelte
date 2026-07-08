@@ -765,7 +765,7 @@
 
     <!-- Plans dock -->
     <aside
-      class="hidden lg:sticky lg:top-6 lg:block lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto"
+      class="hidden lg:sticky lg:top-6 lg:block lg:self-start"
     >
       <PlanDock />
     </aside>

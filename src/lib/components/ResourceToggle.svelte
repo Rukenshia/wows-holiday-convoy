@@ -3,6 +3,7 @@
   import { calculateResourceTokens } from '$lib/calculator/tokens';
   import { shortcutValue } from '$lib/calculator/conversion-shortcuts';
   import { formatNumber } from '$lib/calculator/format';
+  import { resourceGuideUrls } from '$lib/calculator/resource-guides';
   import type { ResourceConversion } from '$lib/calculator/event';
 
   const shortcuts: (number | 'max')[] = [25, 50, 75, 'max'];
@@ -47,6 +48,7 @@
       ? `Minimum ${formatNumber(conversion.minimumResourceAmount)} ${unit}`
       : `Minimum ${formatNumber(conversion.minimumResourceAmount)} ${unit} · cap ${formatNumber(conversion.maximumResourceAmount)}`
   );
+  let guideHref = $derived(resourceGuideUrls[conversion.resource]);
   let spendMoreThanOwned = $derived(
     showOwned && owned !== null && value > owned
   );
@@ -93,8 +95,20 @@
       <span class="mt-1 block text-sm font-semibold text-cyan-50/85">
         {conversionRate}
       </span>
-      <span class="mt-0.5 block text-xs text-cyan-50/55">
-        {conversionLimit}
+      <span
+        class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-cyan-50/55"
+      >
+        <span>{conversionLimit}</span>
+        <!-- eslint-disable svelte/no-navigation-without-resolve -->
+        <a
+          href={guideHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-cyan-50/40 underline decoration-cyan-50/15 underline-offset-2 transition hover:text-cyan-100/80 hover:decoration-cyan-100/30"
+        >
+          How to earn {unit}
+        </a>
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
       </span>
     </div>
 
