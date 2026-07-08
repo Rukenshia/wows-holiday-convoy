@@ -117,7 +117,6 @@ export async function fetchAverageBattlesPerDay({
       account_id: accountId,
       access_token: accessToken,
       dates,
-      extra: 'pve',
       fields: ['pvp.date', 'pvp.battles', 'pve.date', 'pve.battles']
     });
 

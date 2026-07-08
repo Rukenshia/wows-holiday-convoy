@@ -24,10 +24,10 @@ describe('sharing a plan', () => {
     expect(decoded?.inputs.ownedCoal).toBe(86000);
   });
 
-  it('defaults missing owned fields from older v1 share links', () => {
+  it('defaults missing owned fields from partial v1 share links', () => {
     const payload = {
       v: 1,
-      name: 'Old link',
+      name: 'Partial link',
       inputs: {
         ...defaultPlanInputs(beforeEvent),
         ownedCoal: undefined,

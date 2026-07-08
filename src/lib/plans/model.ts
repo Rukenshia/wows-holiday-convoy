@@ -44,16 +44,13 @@ export interface Plan extends PlanInputs {
   colorIndex: number;
 }
 
-export interface StoredPlansV5 {
-  version: 5;
+export interface StoredPlansV1 {
+  version: 1;
   activeId: string;
   plans: Plan[];
 }
 
-// Plans stored before this version used 0 as the prefilled "unspecified" owned
-// amount; from v5 an owned 0 is a real value meaning "I own none of this".
-const CURRENT_STORAGE_VERSION = 5;
-const LEGACY_ZERO_OWNED_VERSIONS = [1, 2, 3, 4];
+const STORAGE_VERSION = 1;
 
 export const PLANS_STORAGE_KEY = 'wows-holiday-convoy:plans';
 export const MAX_PLANS = 6;
@@ -123,8 +120,8 @@ export function toProjectionInput(plan: PlanInputs): ProjectionInput {
 }
 
 export function serializePlans(plans: Plan[], activeId: string): string {
-  const payload: StoredPlansV5 = {
-    version: CURRENT_STORAGE_VERSION,
+  const payload: StoredPlansV1 = {
+    version: STORAGE_VERSION,
     activeId,
     plans
   };
@@ -148,9 +145,7 @@ export function parseStoredPlans(
   if (
     typeof payload !== 'object' ||
     payload === null ||
-    ![1, 2, 3, 4, 5].includes(
-      (payload as { version?: unknown }).version as number
-    ) ||
+    (payload as { version?: unknown }).version !== STORAGE_VERSION ||
     !Array.isArray((payload as { plans?: unknown }).plans)
   ) {
     return null;
@@ -159,14 +154,10 @@ export function parseStoredPlans(
   const stored = payload as {
     activeId?: unknown;
     plans: unknown[];
-    version: 1 | 2 | 3 | 4 | 5;
   };
-  const legacyZeroAsUnspecified = LEGACY_ZERO_OWNED_VERSIONS.includes(
-    stored.version
-  );
   const plans: Plan[] = [];
   for (const candidate of stored.plans) {
-    const plan = sanitizePlan(candidate, legacyZeroAsUnspecified);
+    const plan = sanitizePlan(candidate);
     if (plan === null) {
       return null;
     }
@@ -184,10 +175,7 @@ export function parseStoredPlans(
   return { plans, activeId };
 }
 
-export function sanitizePlan(
-  value: unknown,
-  legacyZeroAsUnspecified = false
-): Plan | null {
+export function sanitizePlan(value: unknown): Plan | null {
   if (typeof value !== 'object' || value === null) {
     return null;
   }
@@ -219,12 +207,9 @@ export function sanitizePlan(
       Number.MAX_SAFE_INTEGER,
       0
     ),
-    ownedCoal: sanitizeOwnedAmount(raw.ownedCoal, legacyZeroAsUnspecified),
-    ownedSteel: sanitizeOwnedAmount(raw.ownedSteel, legacyZeroAsUnspecified),
-    ownedResearchPoints: sanitizeOwnedAmount(
-      raw.ownedResearchPoints,
-      legacyZeroAsUnspecified
-    ),
+    ownedCoal: sanitizeOwnedAmount(raw.ownedCoal),
+    ownedSteel: sanitizeOwnedAmount(raw.ownedSteel),
+    ownedResearchPoints: sanitizeOwnedAmount(raw.ownedResearchPoints),
     includeDoubloonPacks: Boolean(raw.includeDoubloonPacks),
     doubloonPacks: clampNumber(
       raw.doubloonPacks,
@@ -256,18 +241,8 @@ export function sanitizeSelectedShipIds(value: unknown): number[] {
   return [...selected];
 }
 
-// An explicit 0 means "I own none of this". Older plans (see
-// LEGACY_ZERO_OWNED_VERSIONS) stored 0 as the prefilled default though, which
-// is indistinguishable from "not specified", so we drop those to null.
-function sanitizeOwnedAmount(
-  value: unknown,
-  legacyZeroAsUnspecified: boolean
-): number | null {
+function sanitizeOwnedAmount(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    return null;
-  }
-
-  if (value === 0 && legacyZeroAsUnspecified) {
     return null;
   }
 

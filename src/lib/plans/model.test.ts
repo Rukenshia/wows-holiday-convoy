@@ -105,10 +105,11 @@ describe('plan storage', () => {
     expect(parsed?.activeId).toBe(plans[1].id);
   });
 
-  it('rejects missing, corrupt, and unversioned payloads', () => {
+  it('rejects missing, corrupt, unsupported, and unversioned payloads', () => {
     expect(parseStoredPlans(null)).toBeNull();
     expect(parseStoredPlans('not json')).toBeNull();
-    expect(parseStoredPlans('{"version":6,"plans":[]}')).toBeNull();
+    expect(parseStoredPlans('{"version":2,"plans":[]}')).toBeNull();
+    expect(parseStoredPlans('{"plans":[]}')).toBeNull();
     expect(
       parseStoredPlans('{"version":1,"activeId":"x","plans":[]}')
     ).toBeNull();
@@ -124,30 +125,30 @@ describe('plan storage', () => {
     expect(parsed?.activeId).toBe(plans[0].id);
   });
 
-  it('migrates v2 plans with no selected ships', () => {
+  it('defaults missing selected ships to an empty selection', () => {
     const plan = makePlan();
-    const oldPlan = { ...plan } as Record<string, unknown>;
-    delete oldPlan.selectedShipIds;
+    const partialPlan = { ...plan } as Record<string, unknown>;
+    delete partialPlan.selectedShipIds;
     const raw = JSON.stringify({
-      version: 2,
+      version: 1,
       activeId: plan.id,
-      plans: [oldPlan]
+      plans: [partialPlan]
     });
 
     const parsed = parseStoredPlans(raw);
     expect(parsed?.plans[0].selectedShipIds).toEqual([]);
   });
 
-  it('migrates v3 plans with no owned resource hints', () => {
+  it('defaults missing owned resource hints to unspecified', () => {
     const plan = makePlan();
-    const oldPlan = { ...plan } as Record<string, unknown>;
-    delete oldPlan.ownedCoal;
-    delete oldPlan.ownedSteel;
-    delete oldPlan.ownedResearchPoints;
+    const partialPlan = { ...plan } as Record<string, unknown>;
+    delete partialPlan.ownedCoal;
+    delete partialPlan.ownedSteel;
+    delete partialPlan.ownedResearchPoints;
     const raw = JSON.stringify({
-      version: 3,
+      version: 1,
       activeId: plan.id,
-      plans: [oldPlan]
+      plans: [partialPlan]
     });
 
     const parsed = parseStoredPlans(raw);
@@ -156,7 +157,7 @@ describe('plan storage', () => {
     expect(parsed?.plans[0].ownedResearchPoints).toBeNull();
   });
 
-  it('preserves an explicit zero owned amount on the current storage version', () => {
+  it('preserves an explicit zero owned amount', () => {
     const plan = makePlan({
       ownedCoal: 0,
       ownedSteel: 20000,
@@ -167,35 +168,6 @@ describe('plan storage', () => {
     expect(parsed?.plans[0].ownedCoal).toBe(0);
     expect(parsed?.plans[0].ownedSteel).toBe(20000);
     expect(parsed?.plans[0].ownedResearchPoints).toBeNull();
-  });
-
-  it('treats legacy prefilled zero owned amounts as unspecified', () => {
-    const sanitized = sanitizePlan(
-      {
-        ...makePlan(),
-        ownedCoal: 0,
-        ownedSteel: 20000,
-        ownedResearchPoints: 0
-      },
-      true
-    );
-
-    expect(sanitized?.ownedCoal).toBeNull();
-    expect(sanitized?.ownedSteel).toBe(20000);
-    expect(sanitized?.ownedResearchPoints).toBeNull();
-  });
-
-  it('migrates legacy stored plans that used zero as the unspecified default', () => {
-    const plan = makePlan({ ownedCoal: 0, ownedSteel: 20000 });
-    const raw = JSON.stringify({
-      version: 4,
-      activeId: plan.id,
-      plans: [plan]
-    });
-
-    const parsed = parseStoredPlans(raw);
-    expect(parsed?.plans[0].ownedCoal).toBeNull();
-    expect(parsed?.plans[0].ownedSteel).toBe(20000);
   });
 
   it('sanitizes out-of-range and malformed plan fields', () => {

@@ -61,6 +61,8 @@
 
   const sessionStorageKey = 'wows-holiday-convoy:wargaming-session';
   const realmStorageKey = 'wows-holiday-convoy:wargaming-realm';
+  // Re-enable when Wargaming's stats-by-date API is reliable again.
+  const battleAverageImportEnabled = false;
   const daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
   const shipOfferGroups = groupShipOffersByUpdate(shipShopOffers);
 
@@ -682,37 +684,42 @@
               class="heading mb-3 flex flex-wrap items-center justify-between gap-2 text-sm font-semibold uppercase text-cyan-100/80"
             >
               <span>Battles per day</span>
-              <span class="flex gap-2">
-                {#if wargamingSession === null}
-                  <button
-                    type="button"
-                    class="heading border border-cyan-100/25 bg-cyan-200/15 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50 transition hover:bg-cyan-200/25 disabled:cursor-wait disabled:opacity-60"
-                    onclick={toggleWargamingConnect}
-                    disabled={isConnecting}
-                  >
-                    {isChoosingRealm ? 'Cancel' : 'Use my average'}
-                  </button>
-                {:else}
-                  <button
-                    type="button"
-                    class="heading border border-cyan-100/25 bg-cyan-200 px-3 py-1.5 text-xs font-semibold uppercase text-slate-950 transition hover:bg-cyan-100 disabled:cursor-wait disabled:opacity-60"
-                    onclick={fetchBattleAverage}
-                    disabled={isFetchingBattleAverage}
-                  >
-                    {isFetchingBattleAverage ? 'Fetching...' : 'Use my average'}
-                  </button>
-                  <button
-                    type="button"
-                    class="heading border border-cyan-100/20 bg-white/5 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50/70 transition hover:bg-white/10"
-                    onclick={() => (showAccountSettings = !showAccountSettings)}
-                  >
-                    Account
-                  </button>
-                {/if}
-              </span>
+              {#if battleAverageImportEnabled}
+                <span class="flex gap-2">
+                  {#if wargamingSession === null}
+                    <button
+                      type="button"
+                      class="heading border border-cyan-100/25 bg-cyan-200/15 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50 transition hover:bg-cyan-200/25 disabled:cursor-wait disabled:opacity-60"
+                      onclick={toggleWargamingConnect}
+                      disabled={isConnecting}
+                    >
+                      {isChoosingRealm ? 'Cancel' : 'Use my average'}
+                    </button>
+                  {:else}
+                    <button
+                      type="button"
+                      class="heading border border-cyan-100/25 bg-cyan-200 px-3 py-1.5 text-xs font-semibold uppercase text-slate-950 transition hover:bg-cyan-100 disabled:cursor-wait disabled:opacity-60"
+                      onclick={fetchBattleAverage}
+                      disabled={isFetchingBattleAverage}
+                    >
+                      {isFetchingBattleAverage
+                        ? 'Fetching...'
+                        : 'Use my average'}
+                    </button>
+                    <button
+                      type="button"
+                      class="heading border border-cyan-100/20 bg-white/5 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50/70 transition hover:bg-white/10"
+                      onclick={() =>
+                        (showAccountSettings = !showAccountSettings)}
+                    >
+                      Account
+                    </button>
+                  {/if}
+                </span>
+              {/if}
             </div>
 
-            {#if wargamingSession === null && isChoosingRealm}
+            {#if battleAverageImportEnabled && wargamingSession === null && isChoosingRealm}
               <div
                 class="mb-3 border border-white/15 bg-slate-950/30 p-4"
                 transition:slide={{ duration: 200 }}
@@ -741,7 +748,7 @@
               </div>
             {/if}
 
-            {#if wargamingSession !== null && showAccountSettings}
+            {#if battleAverageImportEnabled && wargamingSession !== null && showAccountSettings}
               <div
                 class="mb-3 border border-white/15 bg-slate-950/30 p-4"
                 transition:slide={{ duration: 200 }}
@@ -792,7 +799,7 @@
               {/each}
             </div>
 
-            {#if battleAverage !== null}
+            {#if battleAverageImportEnabled && battleAverage !== null}
               <p class="mt-2 text-sm text-cyan-50/65">
                 You played {battleAverage.totalBattles} battles over the last
                 {battleAverage.days} days. The {plan.dailyBattles === 5
@@ -801,7 +808,7 @@
                 daily battles option was applied automatically.
               </p>
             {/if}
-            {#if wargamingError !== null}
+            {#if battleAverageImportEnabled && wargamingError !== null}
               <p class="mt-2 text-sm font-semibold text-amber-200">
                 {wargamingError}
               </p>
