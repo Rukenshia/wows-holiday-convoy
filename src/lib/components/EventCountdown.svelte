@@ -1,10 +1,19 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Box from './Box.svelte';
   import { holidayConvoyEvent } from '$lib/calculator/event';
   import { formatNumber } from '$lib/calculator/format';
   import { getDefaultAvailableDays } from '$lib/calculator/tokens';
+  import {
+    readDisclosureOpen,
+    writeDisclosureOpen
+  } from '$lib/persistent-ui-state';
 
-  const period = holidayConvoyEvent.earningPeriod;
+  const earningPeriod = holidayConvoyEvent.earningPeriod;
+  const spendingPeriod = holidayConvoyEvent.spendingPeriod;
+  const earningGuideDisclosureKey = 'event-countdown:earning-guide';
+  let earningGuideOpen = $state(true);
+  let disclosureReady = $state(false);
 
   function parseIsoDate(value: string): number {
     const [year, month, day] = value.split('-').map(Number);
@@ -20,8 +29,9 @@
     return Math.max(0, Math.floor((to - from) / 86_400_000));
   }
 
-  const start = parseIsoDate(period.startsOn);
-  const end = parseIsoDate(period.endsOn);
+  const start = parseIsoDate(earningPeriod.startsOn);
+  const end = parseIsoDate(earningPeriod.endsOn);
+  const spendingEnd = parseIsoDate(spendingPeriod.endsOn);
   const today = todayUtc();
 
   type Status = 'upcoming' | 'active' | 'ended';
@@ -38,8 +48,12 @@
     timeZone: 'UTC'
   });
 
-  function formatWindow(): string {
+  function formatEarningWindow(): string {
     return `${dateFormat.format(start)} – ${dateFormat.format(end)}`;
+  }
+
+  function formatSpendingDeadline(): string {
+    return dateFormat.format(spendingEnd);
   }
 
   const headline =
@@ -55,6 +69,25 @@
       : status === 'upcoming'
         ? 'days until the event starts'
         : 'the earning period has ended';
+
+  function saveEarningGuideOpen(event: Event): void {
+    if (!disclosureReady) {
+      return;
+    }
+
+    writeDisclosureOpen(
+      earningGuideDisclosureKey,
+      (event.currentTarget as HTMLDetailsElement).open
+    );
+  }
+
+  onMount(() => {
+    earningGuideOpen = readDisclosureOpen(
+      earningGuideDisclosureKey,
+      earningGuideOpen
+    );
+    disclosureReady = true;
+  });
 </script>
 
 <Box variant="subtle" padding="p-5 sm:p-6">
@@ -68,14 +101,16 @@
         >
         <span class="text-base text-cyan-50/75">{headlineLabel}</span>
       </div>
-      <div class="mt-1 text-sm text-cyan-50/55">
-        {formatWindow()}
+      <div class="mt-1 space-y-1 text-sm text-cyan-50/55">
+        <div>Earn tokens: {formatEarningWindow()}</div>
+        <div>Spend tokens until {formatSpendingDeadline()}</div>
       </div>
     </div>
 
     <details
       class="mt-5 border-t border-white/15 pt-4 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0"
-      open
+      bind:open={earningGuideOpen}
+      ontoggle={saveEarningGuideOpen}
     >
       <summary
         class="heading cursor-pointer text-sm font-semibold uppercase text-cyan-50/80"

@@ -19,10 +19,20 @@ export interface ShipOffer {
   unlockUpdate?: string;
 }
 
+export interface DoubloonPackOffer {
+  update: string;
+  tokenCost: number;
+  releaseDate: string;
+  releaseDateApproximate: boolean;
+}
+
 export const holidayConvoyEvent = {
   earningPeriod: {
     startsOn: '2026-08-12',
     endsOn: '2027-01-31'
+  },
+  spendingPeriod: {
+    endsOn: '2027-02-10'
   },
   dailyBattleRewards: [
     { battles: 1, tokens: 300 },
@@ -52,8 +62,46 @@ export const holidayConvoyEvent = {
   } satisfies Record<ResourceKind, ResourceConversion>,
   leftoverCreditRate: 500,
   doubloonPackTokenCost: 9000,
-  doubloonPackLimit: 7,
-  ships: [] satisfies ShipOffer[]
+  doubloonPackDoubloons: 3000,
+  ships: [] satisfies ShipOffer[],
+  doubloonPacks: [
+    {
+      update: '15.7',
+      tokenCost: 9000,
+      releaseDate: '2026-08-15',
+      releaseDateApproximate: true
+    },
+    {
+      update: '15.8',
+      tokenCost: 9000,
+      releaseDate: '2026-09-15',
+      releaseDateApproximate: true
+    },
+    {
+      update: '15.9',
+      tokenCost: 9000,
+      releaseDate: '2026-10-15',
+      releaseDateApproximate: true
+    },
+    {
+      update: '15.10',
+      tokenCost: 9000,
+      releaseDate: '2026-11-15',
+      releaseDateApproximate: true
+    },
+    {
+      update: '15.11',
+      tokenCost: 9000,
+      releaseDate: '2026-12-15',
+      releaseDateApproximate: true
+    },
+    {
+      update: '16.0',
+      tokenCost: 9000,
+      releaseDate: '2027-01-15',
+      releaseDateApproximate: true
+    }
+  ] satisfies DoubloonPackOffer[]
 } as const;
 
 export function getEarningDays({

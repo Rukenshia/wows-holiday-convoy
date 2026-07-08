@@ -17,6 +17,9 @@ import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 const beforeEvent = new Date('2026-06-20T12:00:00Z');
 const firstShipOffer = shipShopOffers[0];
 const secondShipOffer = shipShopOffers[1];
+const exactSharedPlanFirstShipOffer = shipShopOffers.find(
+  (offer) => offer.id === 1507004
+)!;
 const unreleasedShipOffer = shipShopOffers.find(
   (offer) => offer.id === 1511002
 )!;
@@ -24,6 +27,15 @@ const unreleasedShipOffer = shipShopOffers.find(
 describe('holiday convoy event constants', () => {
   it('derives inclusive earning days from August 12 through January 31', () => {
     expect(earningDays).toBe(173);
+  });
+
+  it('keeps the spending deadline after the earning period', () => {
+    expect(holidayConvoyEvent.earningPeriod.endsOn).toBe('2027-01-31');
+    expect(holidayConvoyEvent.spendingPeriod.endsOn).toBe('2027-02-10');
+  });
+
+  it('records the doubloon value of each doubloon pack', () => {
+    expect(holidayConvoyEvent.doubloonPackDoubloons).toBe(3000);
   });
 });
 
@@ -280,44 +292,80 @@ describe('purchase scheduling', () => {
       affordable: true,
       elapsedDays: 50,
       dateIso: '2026-09-30',
+      balanceBefore: firstShipOffer.tokenCost,
       balanceAfter: 0
     });
     expect(schedule.purchases[1]).toMatchObject({
       affordable: true,
       elapsedDays: 58,
       dateIso: '2026-10-08',
+      balanceBefore: 9600,
       balanceAfter: 600
     });
     expect(schedule.spentTokens).toBe(firstShipOffer.tokenCost + 9000);
   });
 
-  it('treats doubloon packs as always-available purchases, not update-gated offers', () => {
+  it('models doubloon packs as one purchase per update, capped at six', () => {
     const schedule = schedulePurchases({
       battlesPerDay: 5,
       paceMode: 'total',
-      totalDays: 20,
+      totalDays: earningDays,
       coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 7,
+      now: beforeEvent
+    });
+
+    expect(
+      schedule.purchases.map(
+        ({ name, releaseDate, dateIsApproximate }) => ({
+          name,
+          releaseDate,
+          dateIsApproximate
+        })
+      )
+    ).toEqual(
+      holidayConvoyEvent.doubloonPacks.map((pack) => ({
+        name: `Doubloon pack (${pack.update})`,
+        releaseDate: pack.releaseDate,
+        dateIsApproximate: true
+      }))
+    );
+    expect(schedule.purchases).toHaveLength(6);
+  });
+
+  it('waits for later doubloon pack release dates even when tokens are ready', () => {
+    const schedule = schedulePurchases({
+      battlesPerDay: 0,
+      paceMode: 'total',
+      totalDays: 0,
+      coal: 60000,
       steel: 0,
       researchPoints: 0,
       doubloonPacks: 2,
       now: beforeEvent
     });
 
-    expect(
-      schedule.purchases.map(({ name, releaseDate }) => ({ name, releaseDate }))
-    ).toEqual([
-      { name: 'Doubloon pack 1', releaseDate: undefined },
-      { name: 'Doubloon pack 2', releaseDate: undefined }
-    ]);
     expect(schedule.purchases[0]).toMatchObject({
+      key: 'pack-0',
+      releaseDate: '2026-08-15',
+      dateIsApproximate: true,
       affordable: true,
-      elapsedDays: 8,
-      dateIso: '2026-08-19'
+      elapsedDays: 4,
+      dateIso: '2026-08-15',
+      balanceBefore: 18000,
+      balanceAfter: 9000
     });
     expect(schedule.purchases[1]).toMatchObject({
+      key: 'pack-1',
+      releaseDate: '2026-09-15',
+      dateIsApproximate: true,
       affordable: true,
-      elapsedDays: 15,
-      dateIso: '2026-08-26'
+      elapsedDays: 35,
+      dateIso: '2026-09-15',
+      balanceBefore: 9000,
+      balanceAfter: 0
     });
   });
 
@@ -357,6 +405,7 @@ describe('purchase scheduling', () => {
       affordable: true,
       elapsedDays: 0,
       dateIso: '2026-08-12',
+      balanceBefore: firstShipOffer.tokenCost,
       balanceAfter: 0
     });
     expect(schedule.spentTokens).toBe(firstShipOffer.tokenCost);
@@ -377,8 +426,9 @@ describe('purchase scheduling', () => {
 
     expect(schedule.purchases[0]).toMatchObject({
       affordable: true,
-      elapsedDays: 123,
-      dateIso: '2026-12-12',
+      elapsedDays: 113,
+      dateIso: '2026-12-02',
+      balanceBefore: 195000,
       balanceAfter: 55000
     });
     expect(schedule.spentTokens).toBe(unreleasedShipOffer.tokenCost);
@@ -402,6 +452,7 @@ describe('purchase scheduling', () => {
       affordable: false,
       elapsedDays: null,
       dateIso: null,
+      balanceBefore: null,
       balanceAfter: null
     });
     expect(schedule.purchases[1]).toMatchObject({
@@ -409,6 +460,7 @@ describe('purchase scheduling', () => {
       affordable: true,
       elapsedDays: 8,
       dateIso: '2026-08-19',
+      balanceBefore: 9600,
       balanceAfter: 600
     });
     expect(schedule.spentTokens).toBe(9000);
@@ -457,7 +509,8 @@ describe('purchase scheduling', () => {
     const timelinePoint = projectTokenTimeline(input).find(
       (point) =>
         point.dateIso === purchase.dateIso &&
-        point.playDaysElapsed === purchase.elapsedDays
+        point.playDaysElapsed === purchase.elapsedDays &&
+        point.cumulativeTokens === purchase.balanceAfter
     );
 
     expect(timelinePoint).toMatchObject({
@@ -480,10 +533,15 @@ describe('token timeline', () => {
     now: beforeEvent
   };
 
-  it('starts at the event start with resource tokens only', () => {
+  it('shows resource conversions as an upfront jump from zero', () => {
     const timeline = projectTokenTimeline({ ...baseInput, coal: 50000 });
 
     expect(timeline[0]).toEqual({
+      dateIso: '2026-08-11',
+      playDaysElapsed: 0,
+      cumulativeTokens: 0
+    });
+    expect(timeline[1]).toEqual({
       dateIso: '2026-08-12',
       playDaysElapsed: 0,
       cumulativeTokens: 15000
@@ -510,21 +568,89 @@ describe('token timeline', () => {
   });
 
   it('dips when scheduled purchases are made', () => {
-    const timeline = projectTokenTimeline({
+    const input: ProjectionInput = {
       ...baseInput,
       coal: 50000,
       doubloonPacks: 2
-    });
-    const dayZero = timeline[0];
-    const secondPackPoint = timeline.find(
-      (point) => point.dateIso === '2026-08-14'
+    };
+    const [firstPack, secondPack] = schedulePurchases(input).purchases;
+    const timeline = projectTokenTimeline(input);
+    const preConversion = timeline[0];
+    const dayZero = timeline[1];
+    const firstPackPoints = timeline.filter(
+      (point) => point.dateIso === firstPack.dateIso
+    );
+    const secondPackPoints = timeline.filter(
+      (point) => point.dateIso === secondPack.dateIso
     );
 
-    expect(dayZero.cumulativeTokens).toBe(6000);
-    expect(secondPackPoint).toMatchObject({
-      playDaysElapsed: 3,
-      cumulativeTokens: 600
+    expect(preConversion.cumulativeTokens).toBe(0);
+    expect(dayZero.cumulativeTokens).toBe(15000);
+    expect(firstPackPoints.map((point) => point.cumulativeTokens)).toEqual([
+      firstPack.balanceBefore,
+      firstPack.balanceAfter
+    ]);
+    expect(secondPackPoints.map((point) => point.cumulativeTokens)).toEqual([
+      secondPack.balanceBefore,
+      secondPack.balanceAfter
+    ]);
+    expect(secondPackPoints.at(-1)).toMatchObject({
+      dateIso: secondPack.dateIso,
+      cumulativeTokens: secondPack.balanceAfter
     });
+  });
+
+  it('draws the shared ship plan purchases as drops through their marker balances', () => {
+    const input: ProjectionInput = {
+      battlesPerDay: 3,
+      paceMode: 'perWeek',
+      daysPerWeek: 5,
+      totalDays: earningDays,
+      coal: 450000,
+      steel: 5000,
+      researchPoints: 0,
+      doubloonPacks: 0,
+      selectedShipIds: [exactSharedPlanFirstShipOffer.id, firstShipOffer.id],
+      now: beforeEvent
+    };
+    const schedule = schedulePurchases(input);
+    const timeline = projectTokenTimeline(input, { sampleEveryDays: 1 });
+    const firstPurchase = schedule.purchases[0];
+    const secondPurchase = schedule.purchases[1];
+
+    expect(firstPurchase).toMatchObject({
+      key: `ship-${exactSharedPlanFirstShipOffer.id}`,
+      elapsedDays: 0,
+      dateIso: '2026-08-12',
+      balanceBefore: 150000,
+      balanceAfter: 10000
+    });
+    expect(secondPurchase).toMatchObject({
+      key: `ship-${firstShipOffer.id}`,
+      elapsedDays: 100,
+      dateIso: '2026-11-19',
+      balanceBefore: 60400,
+      balanceAfter: 400
+    });
+    expect(timeline[0]).toMatchObject({
+      dateIso: '2026-08-11',
+      playDaysElapsed: 0,
+      cumulativeTokens: 0
+    });
+    expect(
+      timeline
+        .filter(
+          (point) =>
+            point.dateIso === firstPurchase.dateIso &&
+            point.playDaysElapsed === firstPurchase.elapsedDays
+        )
+        .map((point) => point.cumulativeTokens)
+    ).toEqual([150000, firstPurchase.balanceAfter]);
+    expect(
+      timeline
+        .filter((point) => point.dateIso === secondPurchase.dateIso)
+        .map((point) => point.cumulativeTokens)
+    ).toEqual([secondPurchase.balanceBefore, secondPurchase.balanceAfter]);
   });
 
   it('accrues the first daysPerWeek days of each week in weekly mode', () => {
@@ -553,20 +679,26 @@ describe('token timeline', () => {
     expect(timeline.at(-1)?.cumulativeTokens).toBe(5 * 1200);
   });
 
-  it('does not subtract all requested purchases at day 0', () => {
-    const timeline = projectTokenTimeline({
+  it('shows scheduled purchases as drops instead of starting after spending', () => {
+    const input: ProjectionInput = {
       ...baseInput,
       coal: 50000,
       doubloonPacks: 2
-    });
+    };
+    const firstPurchase = schedulePurchases(input).purchases[0];
+    const timeline = projectTokenTimeline(input);
+    const firstPurchasePoints = timeline.filter(
+      (point) => point.dateIso === firstPurchase.dateIso
+    );
 
-    expect(timeline[0].cumulativeTokens).toBe(6000);
+    expect(timeline[0].cumulativeTokens).toBe(0);
+    expect(timeline[1].cumulativeTokens).toBe(15000);
+    expect(firstPurchasePoints.map((point) => point.cumulativeTokens)).toEqual([
+      firstPurchase.balanceBefore,
+      firstPurchase.balanceAfter
+    ]);
     expect(timeline.at(-1)?.cumulativeTokens).toBe(
-      projectHolidayConvoy({
-        ...baseInput,
-        coal: 50000,
-        doubloonPacks: 2
-      }).projectedTokens
+      projectHolidayConvoy(input).projectedTokens
     );
   });
 

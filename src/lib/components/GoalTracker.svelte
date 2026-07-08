@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { createGoalPulse } from './goal-pulse.svelte';
   import type { ResourceKind } from '$lib/calculator/event';
   import { formatNumber, formatShortDate } from '$lib/calculator/format';
@@ -8,7 +9,13 @@
     type PlayMoreRecommendation
   } from '$lib/calculator/recommendations';
   import { resourceGuideUrls } from '$lib/calculator/resource-guides';
+  import {
+    readDisclosureOpen,
+    writeDisclosureOpen
+  } from '$lib/persistent-ui-state';
   import { planStore } from '$lib/plans/store.svelte';
+
+  const recommendationsDisclosureKey = 'goal-tracker:recommendations';
 
   const resourceLabels: Record<ResourceKind, string> = {
     coal: 'coal',
@@ -17,6 +24,8 @@
   };
 
   let summary = $derived(buildGapRecommendations(planStore.active));
+  let recommendationsOpen = $state(false);
+  let disclosureReady = $state(false);
   let hasGoals = $derived(summary.goalCost > 0);
   let covered = $derived(hasGoals && summary.gap === 0);
   let progressPercent = $derived(
@@ -127,6 +136,25 @@
     label: `How to earn ${resourceLabels[resource]}`,
     href: resourceGuideUrls[resource]
   }));
+
+  function saveRecommendationsOpen(event: Event): void {
+    if (!disclosureReady) {
+      return;
+    }
+
+    writeDisclosureOpen(
+      recommendationsDisclosureKey,
+      (event.currentTarget as HTMLDetailsElement).open
+    );
+  }
+
+  onMount(() => {
+    recommendationsOpen = readDisclosureOpen(
+      recommendationsDisclosureKey,
+      recommendationsOpen
+    );
+    disclosureReady = true;
+  });
 </script>
 
 <section class="border-b border-white/15 pb-4">
@@ -180,7 +208,11 @@
   {/if}
 
   {#if hasGoals && summary.gap > 0}
-    <details class="pending-recommendations mt-4">
+    <details
+      class="pending-recommendations mt-4"
+      bind:open={recommendationsOpen}
+      ontoggle={saveRecommendationsOpen}
+    >
       <summary
         class="recommendation-summary heading relative cursor-pointer bg-amber-950/35 px-3 py-2 pr-8 text-sm font-semibold uppercase text-cyan-50/75 outline outline-1 -outline-offset-1 outline-amber-300/25 transition hover:text-cyan-50"
       >

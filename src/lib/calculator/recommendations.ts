@@ -71,7 +71,7 @@ export function goalCost(plan: PlanInputs): number {
   const packCount = clampWholeNumber(
     plan.doubloonPacks,
     0,
-    holidayConvoyEvent.doubloonPackLimit
+    holidayConvoyEvent.doubloonPacks.length
   );
 
   return (

@@ -26,6 +26,10 @@
     type ScheduledPurchase
   } from '$lib/calculator/tokens';
   import {
+    readDisclosureOpen,
+    writeDisclosureOpen
+  } from '$lib/persistent-ui-state';
+  import {
     battleStylePresets,
     createPlan,
     nextColorIndex,
@@ -78,6 +82,8 @@
   let dockTopSentinel = $state<HTMLElement | undefined>(undefined);
   let shipGroupOpen = $state<Record<string, boolean>>({});
   let otherSectionOpen = $state(false);
+  let purchaseDisclosureReady = $state(false);
+  let purchaseDisclosureInitialized = $state(false);
 
   let plan = $derived(planStore.active);
   let projection = $derived(projectHolidayConvoy(toProjectionInput(plan)));
@@ -123,20 +129,31 @@
     })
   );
 
-  // Re-initialize which step-1 groups start open whenever the active plan
-  // changes, without collapsing groups the user opened while browsing.
+  // Re-initialize purchase groups on plan changes; stored disclosure state wins,
+  // otherwise selected/default groups start open.
   $effect(() => {
     void planStore.activeId;
+    void purchaseDisclosureReady;
     untrack(() => {
       const selected = planStore.active.selectedShipIds;
       const open: Record<string, boolean> = {};
       shipOfferGroups.forEach((group, index) => {
-        open[group.availableUpdate] =
+        const defaultOpen =
           index === 0 ||
           group.offers.some((offer) => selected.includes(offer.id));
+        open[group.availableUpdate] = purchaseDisclosureReady
+          ? readDisclosureOpen(
+              shipGroupDisclosureKey(group.availableUpdate),
+              defaultOpen
+            )
+          : defaultOpen;
       });
       shipGroupOpen = open;
-      otherSectionOpen = planStore.active.doubloonPacks > 0;
+      const defaultOtherOpen = planStore.active.doubloonPacks > 0;
+      otherSectionOpen = purchaseDisclosureReady
+        ? readDisclosureOpen(otherDisclosureKey, defaultOtherOpen)
+        : defaultOtherOpen;
+      purchaseDisclosureInitialized = purchaseDisclosureReady;
     });
   });
 
@@ -171,6 +188,12 @@
     return `ship-update-${update.replace(/\./g, '-')}`;
   }
 
+  function shipGroupDisclosureKey(update: string): string {
+    return `purchase:ship-group:${update}`;
+  }
+
+  const otherDisclosureKey = 'purchase:other';
+
   $effect(() => {
     planStore.persist();
   });
@@ -187,6 +210,7 @@
 
   onMount(() => {
     planStore.load();
+    purchaseDisclosureReady = true;
     selectedRealm = readStoredRealm();
     handleSharedPlanFromHref();
     const returnedSession = parseWargamingSessionFromHref(window.location.href);
@@ -209,12 +233,12 @@
 
   function handleSharedPlanFromHref(): void {
     const url = new URL(window.location.href);
-    const shared = url.searchParams.get('shared');
+    const shared = url.searchParams.get('share');
     if (shared === null) {
       return;
     }
 
-    url.searchParams.delete('shared');
+    url.searchParams.delete('share');
     window.history.replaceState({}, '', url.toString());
 
     sharedPlanPreview = decodeSharedPlan(shared);
@@ -332,6 +356,28 @@
         shipId
       ];
     }
+  }
+
+  function saveShipGroupOpen(update: string, event: Event): void {
+    if (!purchaseDisclosureInitialized) {
+      return;
+    }
+
+    writeDisclosureOpen(
+      shipGroupDisclosureKey(update),
+      (event.currentTarget as HTMLDetailsElement).open
+    );
+  }
+
+  function saveOtherSectionOpen(event: Event): void {
+    if (!purchaseDisclosureInitialized) {
+      return;
+    }
+
+    writeDisclosureOpen(
+      otherDisclosureKey,
+      (event.currentTarget as HTMLDetailsElement).open
+    );
   }
 
   function scheduleForShip(shipId: number): ScheduledPurchase | null {
@@ -508,6 +554,8 @@
               <details
                 class="group space-y-3"
                 bind:open={shipGroupOpen[group.availableUpdate]}
+                ontoggle={(event) =>
+                  saveShipGroupOpen(group.availableUpdate, event)}
               >
                 <summary
                   class="grid cursor-pointer list-none grid-cols-[minmax(1rem,1fr)_auto_minmax(1rem,1fr)] items-center gap-3 [&::-webkit-details-marker]:hidden"
@@ -553,7 +601,11 @@
           </div>
         {/if}
 
-        <details class="group mt-5" bind:open={otherSectionOpen}>
+        <details
+          class="group mt-5"
+          bind:open={otherSectionOpen}
+          ontoggle={saveOtherSectionOpen}
+        >
           <summary
             class="grid cursor-pointer list-none grid-cols-[minmax(1rem,1fr)_auto_minmax(1rem,1fr)] items-center gap-3 [&::-webkit-details-marker]:hidden"
           >
@@ -591,9 +643,9 @@
               label="Doubloon pack"
               unit="pack"
               inputLabel="Doubloon packs"
-              help={`Up to ${holidayConvoyEvent.doubloonPackLimit} can be bought at any time.`}
+              help={`One ${formatNumber(holidayConvoyEvent.doubloonPackDoubloons)}-doubloon pack per update; ${holidayConvoyEvent.doubloonPacks.length} total.`}
               tokenCost={holidayConvoyEvent.doubloonPackTokenCost}
-              max={holidayConvoyEvent.doubloonPackLimit}
+              max={holidayConvoyEvent.doubloonPacks.length}
               schedule={doubloonPackSchedule}
               bind:value={plan.doubloonPacks}
             />

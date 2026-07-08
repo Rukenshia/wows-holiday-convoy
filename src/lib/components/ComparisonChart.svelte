@@ -17,6 +17,11 @@
     compact?: boolean;
   } = $props();
 
+  let hiddenSeriesIds = $state<string[]>([]);
+  let hiddenSeriesIdSet = $derived(new Set(hiddenSeriesIds));
+  let plottedSeries = $derived(
+    series.filter((s) => !hiddenSeriesIdSet.has(s.id))
+  );
   let width = $derived(compact ? 320 : 640);
   let height = $derived(compact ? 88 : 300);
   let inset = $derived(
@@ -122,6 +127,27 @@
     );
   }
 
+  function isSeriesVisible(id: string): boolean {
+    return !hiddenSeriesIdSet.has(id);
+  }
+
+  function toggleSeries(id: string): void {
+    hiddenSeriesIds = isSeriesVisible(id)
+      ? [...hiddenSeriesIds, id]
+      : hiddenSeriesIds.filter((hiddenId) => hiddenId !== id);
+  }
+
+  $effect(() => {
+    const validSeriesIds = new Set(series.map((s) => s.id));
+    const validHiddenSeriesIds = hiddenSeriesIds.filter((id) =>
+      validSeriesIds.has(id)
+    );
+
+    if (validHiddenSeriesIds.length !== hiddenSeriesIds.length) {
+      hiddenSeriesIds = validHiddenSeriesIds;
+    }
+  });
+
   function niceCeil(value: number): number {
     const magnitude = 10 ** Math.floor(Math.log10(value));
     for (const factor of [1, 2, 2.5, 5, 10]) {
@@ -181,7 +207,7 @@
       {/each}
     {/if}
 
-    {#each series as s (s.id)}
+    {#each plottedSeries as s (s.id)}
       <polyline
         points={polylinePoints(s)}
         fill="none"
@@ -233,13 +259,27 @@
   {#if !compact}
     <div class="mt-3 flex flex-wrap gap-x-5 gap-y-2">
       {#each series as s (s.id)}
-        <span class="flex items-center gap-2 text-sm text-cyan-50/75">
+        <button
+          type="button"
+          class={`flex items-center gap-2 text-sm transition ${
+            isSeriesVisible(s.id)
+              ? 'text-cyan-50/75 hover:text-cyan-50'
+              : 'text-cyan-50/35 hover:text-cyan-50/60'
+          }`}
+          onclick={() => toggleSeries(s.id)}
+          aria-pressed={isSeriesVisible(s.id)}
+          aria-label={`${isSeriesVisible(s.id) ? 'Hide' : 'Show'} ${s.name}`}
+        >
           <span
             class="inline-block h-2.5 w-2.5 rounded-full"
-            style={`background-color: ${s.color};`}
+            style={`background-color: ${s.color}; opacity: ${
+              isSeriesVisible(s.id) ? 1 : 0.35
+            };`}
           ></span>
-          {s.name}
-        </span>
+          <span class={isSeriesVisible(s.id) ? '' : 'line-through'}>
+            {s.name}
+          </span>
+        </button>
       {/each}
     </div>
   {/if}

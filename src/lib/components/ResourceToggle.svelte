@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import CurrencyInput from './CurrencyInput.svelte';
   import {
     calculateResourceTokens,
@@ -8,6 +9,10 @@
   import { formatNumber } from '$lib/calculator/format';
   import { resourceGuideUrls } from '$lib/calculator/resource-guides';
   import type { ResourceConversion } from '$lib/calculator/event';
+  import {
+    readDisclosureOpen,
+    writeDisclosureOpen
+  } from '$lib/persistent-ui-state';
 
   const shortcuts: (number | 'max')[] = [25, 50, 75, 'max'];
 
@@ -38,6 +43,7 @@
   // Rows with data start expanded; afterwards the user controls the fold.
   // svelte-ignore state_referenced_locally
   let expanded = $state(value > 0 || (showOwned && owned !== null));
+  let disclosureReady = $state(false);
 
   let snappedValue = $derived(snapResourceConversionAmount(value, conversion));
   let tokens = $derived(calculateResourceTokens(value, conversion));
@@ -96,9 +102,33 @@
   function normalizeConversionAmount(amount: number): number {
     return snapResourceConversionAmount(amount, conversion);
   }
+
+  function disclosureKey(): string {
+    return `resource:${id}`;
+  }
+
+  function saveExpandedState(event: Event): void {
+    if (!disclosureReady) {
+      return;
+    }
+
+    writeDisclosureOpen(
+      disclosureKey(),
+      (event.currentTarget as HTMLDetailsElement).open
+    );
+  }
+
+  onMount(() => {
+    expanded = readDisclosureOpen(disclosureKey(), expanded);
+    disclosureReady = true;
+  });
 </script>
 
-<details bind:open={expanded} class="group bg-slate-950/20 transition">
+<details
+  bind:open={expanded}
+  class="group bg-slate-950/20 transition"
+  ontoggle={saveExpandedState}
+>
   <summary
     class="flex cursor-pointer list-none items-center gap-3 px-4 py-4 transition hover:bg-white/5 sm:px-6 [&::-webkit-details-marker]:hidden"
   >

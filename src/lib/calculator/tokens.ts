@@ -59,9 +59,11 @@ export interface ScheduledPurchase {
   name: string;
   tokenCost: number;
   releaseDate?: string;
+  dateIsApproximate?: boolean;
   affordable: boolean;
   elapsedDays: number | null;
   dateIso: string | null;
+  balanceBefore: number | null;
   balanceAfter: number | null;
 }
 
@@ -77,6 +79,7 @@ interface PurchaseRequest {
   name: string;
   tokenCost: number;
   releaseDate?: string;
+  dateIsApproximate?: boolean;
 }
 
 export const defaultCalculatorInput: CalculatorInput = {
@@ -172,7 +175,7 @@ export function calculateHolidayConvoy(
     clampWholeNumber(
       input.doubloonPacks,
       0,
-      holidayConvoyEvent.doubloonPackLimit
+      holidayConvoyEvent.doubloonPacks.length
     ) * holidayConvoyEvent.doubloonPackTokenCost;
   const shipPurchaseCost = calculateShipPurchaseCost(
     input.selectedShipIds ?? []
@@ -258,10 +261,12 @@ export function schedulePurchases(input: ProjectionInput): PurchaseSchedule {
         affordable: false,
         elapsedDays: null,
         dateIso: null,
+        balanceBefore: null,
         balanceAfter: null
       };
     }
 
+    const balanceBefore = earnedTokensAt(scheduledDay) - spentTokens;
     spentTokens += purchase.tokenCost;
     cursor = scheduledDay;
 
@@ -270,7 +275,8 @@ export function schedulePurchases(input: ProjectionInput): PurchaseSchedule {
       affordable: true,
       elapsedDays: scheduledDay,
       dateIso: dateIsoForElapsedDay(scheduledDay, input.now),
-      balanceAfter: earnedTokensAt(scheduledDay) - spentTokens
+      balanceBefore,
+      balanceAfter: balanceBefore - purchase.tokenCost
     };
   });
 
@@ -325,12 +331,13 @@ export interface TimelinePoint {
 /**
  * Projects net tokens over the remaining event calendar, for charting.
  *
- * Point semantics: the first point sits on the reference start date with
- * zero play days (resources are counted upfront since they are already
- * owned); scheduled purchases are subtracted on the day they become
- * affordable. Every later point represents the end of `c` elapsed calendar
- * days. Weekly pacing assumes the first `daysPerWeek` days of each week are
- * played, matching the reach-date projection. The final point always equals
+ * Point semantics: converted resources add a zero-token point just before the
+ * reference start date, then jump to the converted resource balance on the
+ * start date. Purchase days include a point before spending and one point after
+ * each purchase, so the chart shows a vertical drop at the marker date. Every
+ * later point represents the end of `c` elapsed calendar days. Weekly pacing
+ * assumes the first `daysPerWeek` days of each week are played, matching the
+ * reach-date projection. The final point always equals
  * `projectHolidayConvoy(input).projectedTokens`.
  */
 export function projectTokenTimeline(
@@ -363,18 +370,29 @@ export function projectTokenTimeline(
     daysPerWeek,
     effectivePlayDays
   );
-  const spentByDay = (elapsedDays: number): number =>
+  const spentBeforeDay = (elapsedDays: number): number =>
     purchaseSchedule.purchases.reduce(
       (total, purchase) =>
         purchase.affordable &&
         purchase.elapsedDays !== null &&
-        purchase.elapsedDays <= elapsedDays
+        purchase.elapsedDays < elapsedDays
+          ? total + purchase.tokenCost
+          : total,
+      0
+    );
+  const spentByDay = (elapsedDays: number): number =>
+    spentBeforeDay(elapsedDays) +
+    purchaseSchedule.purchases.reduce(
+      (total, purchase) =>
+        purchase.affordable &&
+        purchase.elapsedDays !== null &&
+        purchase.elapsedDays === elapsedDays
           ? total + purchase.tokenCost
           : total,
       0
     );
 
-  const pointAt = (elapsedDays: number): TimelinePoint => {
+  const pointAt = (elapsedDays: number, spentTokens: number): TimelinePoint => {
     const playDaysElapsed = playDaysAfter(elapsedDays);
 
     return {
@@ -382,15 +400,13 @@ export function projectTokenTimeline(
       playDaysElapsed,
       cumulativeTokens: Math.max(
         0,
-        base.totalResourceTokens +
-          dailyTokens * playDaysElapsed -
-          spentByDay(elapsedDays)
+        base.totalResourceTokens + dailyTokens * playDaysElapsed - spentTokens
       )
     };
   };
 
   if (availableDays === 0) {
-    return [pointAt(0)];
+    return [pointAt(0, spentByDay(0))];
   }
 
   const elapsedDaysToSample = new Set<number>([
@@ -410,7 +426,39 @@ export function projectTokenTimeline(
   }
   elapsedDaysToSample.add(availableDays);
 
-  return [...elapsedDaysToSample].sort((a, b) => a - b).map(pointAt);
+  const points = [...elapsedDaysToSample]
+    .sort((a, b) => a - b)
+    .flatMap((elapsedDays) => {
+      const purchasesOnDay = purchaseSchedule.purchases.filter(
+        (purchase) =>
+          purchase.affordable &&
+          purchase.elapsedDays !== null &&
+          purchase.elapsedDays === elapsedDays
+      );
+
+      if (purchasesOnDay.length === 0) {
+        return [pointAt(elapsedDays, spentByDay(elapsedDays))];
+      }
+
+      let spentTokens = spentBeforeDay(elapsedDays);
+      const points = [pointAt(elapsedDays, spentTokens)];
+      for (const purchase of purchasesOnDay) {
+        spentTokens += purchase.tokenCost;
+        points.push(pointAt(elapsedDays, spentTokens));
+      }
+      return points;
+    });
+
+  return base.totalResourceTokens > 0
+    ? [
+        {
+          dateIso: dateIsoBeforeReferenceStart(input.now),
+          playDaysElapsed: 0,
+          cumulativeTokens: 0
+        },
+        ...points
+      ]
+    : points;
 }
 
 function clampDaysPerWeek(value = 7): number {
@@ -444,17 +492,20 @@ function buildPurchaseRequests(input: ProjectionInput): PurchaseRequest[] {
   const packCount = clampWholeNumber(
     input.doubloonPacks,
     0,
-    holidayConvoyEvent.doubloonPackLimit
+    holidayConvoyEvent.doubloonPacks.length
   );
-  const packPurchases = Array.from(
-    { length: packCount },
-    (_, index): PurchaseRequest => ({
-      kind: 'doubloonPack',
-      key: `pack-${index}`,
-      name: `Doubloon pack ${index + 1}`,
-      tokenCost: holidayConvoyEvent.doubloonPackTokenCost
-    })
-  );
+  const packPurchases = holidayConvoyEvent.doubloonPacks
+    .slice(0, packCount)
+    .map(
+      (pack, index): PurchaseRequest => ({
+        kind: 'doubloonPack',
+        key: `pack-${index}`,
+        name: `Doubloon pack (${pack.update})`,
+        tokenCost: pack.tokenCost,
+        releaseDate: pack.releaseDate,
+        dateIsApproximate: pack.releaseDateApproximate
+      })
+    );
 
   return [...shipPurchases, ...packPurchases];
 }
@@ -488,6 +539,12 @@ function createPlayDaysAfter(
 function dateIsoForElapsedDay(elapsedDays: number, now?: Date): string {
   const dateOffset = Math.max(0, elapsedDays - 1);
   return new Date(getReferenceStartUtc(now) + dateOffset * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
+
+function dateIsoBeforeReferenceStart(now?: Date): string {
+  return new Date(getReferenceStartUtc(now) - 86_400_000)
     .toISOString()
     .slice(0, 10);
 }

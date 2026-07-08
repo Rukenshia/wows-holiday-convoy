@@ -34,7 +34,7 @@ export function encodePlanForSharing(plan: Plan): string {
 export function buildShareUrl(plan: Plan): string {
   const url = new URL(window.location.href);
   url.search = '';
-  url.searchParams.set('shared', encodePlanForSharing(plan));
+  url.searchParams.set('share', encodePlanForSharing(plan));
   return url.toString();
 }
 

@@ -103,7 +103,7 @@
           }`}
         >
           {#if scheduled.affordable && scheduled.dateIso !== null}
-            Affordable from {formatShortDate(scheduled.dateIso)}
+            Affordable by {formatShortDate(scheduled.dateIso)}
           {:else}
             Not affordable by event end
           {/if}

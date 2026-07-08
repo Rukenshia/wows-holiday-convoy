@@ -229,7 +229,7 @@ export function sanitizePlan(
     doubloonPacks: clampNumber(
       raw.doubloonPacks,
       0,
-      holidayConvoyEvent.doubloonPackLimit,
+      holidayConvoyEvent.doubloonPacks.length,
       0
     ),
     selectedShipIds: sanitizeSelectedShipIds(raw.selectedShipIds)

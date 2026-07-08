@@ -31,6 +31,16 @@
   let conversionRate = $derived(
     `${formatNumber(tokenCost)} tokens per ${unit}`
   );
+
+  function formatPurchaseDate(purchase: ScheduledPurchase): string {
+    if (purchase.dateIso === null) {
+      return '';
+    }
+
+    const date = formatShortDate(purchase.dateIso);
+    return purchase.dateIsApproximate ? `around ${date}` : `by ${date}`;
+  }
+
   let packScheduleSummary = $derived.by(() => {
     if (value <= 0) {
       return null;
@@ -42,7 +52,7 @@
       if (lastPack?.dateIso !== null && lastPack?.dateIso !== undefined) {
         return {
           status: 'ok',
-          text: `All pack${value === 1 ? '' : 's'} affordable by ${formatShortDate(lastPack.dateIso)}`
+          text: `All pack${value === 1 ? '' : 's'} affordable ${formatPurchaseDate(lastPack)}`
         };
       }
     }

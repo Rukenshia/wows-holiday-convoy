@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { slide } from 'svelte/transition';
   import Box from './Box.svelte';
   import ComparisonChart, { type ChartSeries } from './ComparisonChart.svelte';
@@ -9,8 +10,11 @@
   import {
     projectHolidayConvoy,
     projectTokenTimeline,
-    type ScheduledPurchase
+    type ProjectionResult,
+    type ScheduledPurchase,
+    type TimelinePoint
   } from '$lib/calculator/tokens';
+  import { readStringState, writeStringState } from '$lib/persistent-ui-state';
   import { planColor, toProjectionInput } from '$lib/plans/model';
   import { planStore } from '$lib/plans/store.svelte';
 
@@ -22,8 +26,12 @@
 
   type DockTab = 'breakdown' | 'schedule' | 'chart';
 
+  const dockTabStorageKey = 'plan-dock:selected-tab';
+  const dockTabOptions = ['breakdown', 'schedule', 'chart'] as const;
+
   let chartOpen = $state(false);
   let selectedTab = $state<DockTab | null>(null);
+  let tabStateReady = $state(false);
   let confirmingClear = $state(false);
   let confirmingClearTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -68,19 +76,7 @@
         name: plan.name,
         color: planColor(plan),
         points: timeline,
-        markers: projection.purchaseSchedule.purchases.flatMap((purchase) =>
-          purchase.affordable &&
-          purchase.dateIso !== null &&
-          purchase.balanceAfter !== null
-            ? [
-                {
-                  dateIso: purchase.dateIso,
-                  cumulativeTokens: purchase.balanceAfter,
-                  label: `${purchase.name} · ${formatShortDate(purchase.dateIso)}`
-                }
-              ]
-            : []
-        )
+        markers: chartMarkers(projection, timeline)
       })
     )
   );
@@ -104,6 +100,63 @@
   );
   let activeShipSpend = $derived(scheduledSpend(activePurchases, 'ship'));
 
+  function purchaseDateLabel(purchase: ScheduledPurchase): string {
+    if (purchase.dateIso === null) {
+      return '';
+    }
+
+    const date = formatShortDate(purchase.dateIso);
+    return purchase.dateIsApproximate ? `Approx. ${date}` : date;
+  }
+
+  function chartMarkers(
+    projection: ProjectionResult,
+    timeline: TimelinePoint[]
+  ): NonNullable<ChartSeries['markers']> {
+    const resourceMarker =
+      projection.totalResourceTokens > 0
+        ? timeline
+            .flatMap((point) =>
+              point.playDaysElapsed === 0 &&
+              point.cumulativeTokens === projection.totalResourceTokens
+                ? [
+                    {
+                      dateIso: point.dateIso,
+                      cumulativeTokens: point.cumulativeTokens,
+                      label: 'Resource conversion'
+                    }
+                  ]
+                : []
+            )
+            .slice(0, 1)
+        : [];
+
+    return [
+      ...resourceMarker,
+      ...projection.purchaseSchedule.purchases.flatMap((purchase) =>
+        purchase.affordable &&
+        purchase.dateIso !== null &&
+        purchase.balanceBefore !== null
+          ? [
+              {
+                dateIso: purchase.dateIso,
+                cumulativeTokens: purchase.balanceBefore,
+                label: `${purchase.name} · ${purchaseDateLabel(purchase)}`
+              }
+            ]
+          : []
+      )
+    ];
+  }
+
+  function selectDockTab(tab: DockTab): void {
+    selectedTab = tab;
+
+    if (tabStateReady) {
+      writeStringState(dockTabStorageKey, tab);
+    }
+  }
+
   function scheduledSpend(
     purchases: ScheduledPurchase[],
     kind: ScheduledPurchase['kind']
@@ -116,6 +169,15 @@
       0
     );
   }
+
+  onMount(() => {
+    selectedTab = readStringState<DockTab>(
+      dockTabStorageKey,
+      selectedTab,
+      dockTabOptions
+    );
+    tabStateReady = true;
+  });
 </script>
 
 <Box variant="light" padding="p-4 sm:p-5">
@@ -167,7 +229,7 @@
               ? 'bg-cyan-200 text-slate-950'
               : 'text-cyan-50/70 hover:bg-white/10'
           }`}
-          onclick={() => (selectedTab = tab.id)}
+          onclick={() => selectDockTab(tab.id)}
         >
           {tab.label}
         </button>
@@ -209,7 +271,7 @@
             </span>
             {#if purchase.affordable && purchase.dateIso !== null}
               <span class="font-semibold text-teal-200">
-                {formatShortDate(purchase.dateIso)}
+                {purchaseDateLabel(purchase)}
               </span>
             {:else}
               <span class="font-semibold text-amber-200">

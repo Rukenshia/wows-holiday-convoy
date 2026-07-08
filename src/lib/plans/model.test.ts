@@ -219,7 +219,7 @@ describe('plan storage', () => {
     expect(sanitized?.dailyBattles).toBe(99);
     expect(sanitized?.daysPerWeek).toBe(7);
     expect(sanitized?.totalDays).toBe(0);
-    expect(sanitized?.doubloonPacks).toBe(7);
+    expect(sanitized?.doubloonPacks).toBe(6);
     expect(sanitized?.coal).toBe(0);
     expect(sanitized?.ownedCoal).toBeNull();
     expect(sanitized?.ownedSteel).toBe(123);

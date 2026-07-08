@@ -106,7 +106,7 @@ export const shipShopOffers = [
     image: null,
     tokenCost: 400000,
     availableUpdate: '15.11',
-    releaseDate: '2026-12-12'
+    releaseDate: '2026-12-02'
   },
   {
     id: 1511002,
@@ -116,7 +116,7 @@ export const shipShopOffers = [
     image: null,
     tokenCost: 140000,
     availableUpdate: '15.11',
-    releaseDate: '2026-12-12'
+    releaseDate: '2026-12-02'
   },
   {
     id: 1511003,
@@ -126,7 +126,7 @@ export const shipShopOffers = [
     image: null,
     tokenCost: 140000,
     availableUpdate: '15.11',
-    releaseDate: '2026-12-12'
+    releaseDate: '2026-12-02'
   },
   {
     id: 1511004,
@@ -136,6 +136,6 @@ export const shipShopOffers = [
     image: null,
     tokenCost: 140000,
     availableUpdate: '15.11',
-    releaseDate: '2026-12-12'
+    releaseDate: '2026-12-02'
   }
 ] satisfies ShipShopOffer[];
