@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { holidayConvoyEvent, type ResourceKind } from '$lib/calculator/event';
+  import type { ResourceKind } from '$lib/calculator/event';
   import { formatNumber, formatShortDate } from '$lib/calculator/format';
   import {
     buildGapRecommendations,
     type ConversionOption,
-    type PlayMoreRecommendation,
-    type TrimRecommendation
+    type PlayMoreRecommendation
   } from '$lib/calculator/recommendations';
   import { planStore } from '$lib/plans/store.svelte';
 
@@ -18,11 +17,6 @@
   let summary = $derived(buildGapRecommendations(planStore.active));
   let hasGoals = $derived(summary.goalCost > 0);
   let covered = $derived(hasGoals && summary.gap === 0);
-  let spareTokens = $derived(
-    hasGoals
-      ? Math.max(0, summary.projection.grossTokens - summary.goalCost)
-      : 0
-  );
   let progressPercent = $derived(
     hasGoals
       ? Math.min(
@@ -81,19 +75,6 @@
     plan.researchPoints = conversion.setAmounts.researchPoints;
   }
 
-  function applyTrim(recommendation: TrimRecommendation): void {
-    const plan = planStore.active;
-    const droppedShipIds = new Set(recommendation.droppedShipIds);
-    plan.selectedShipIds = plan.selectedShipIds.filter(
-      (shipId) => !droppedShipIds.has(shipId)
-    );
-    plan.doubloonPacks = Math.max(
-      0,
-      plan.doubloonPacks - recommendation.doubloonPacks
-    );
-    plan.includeDoubloonPacks = plan.doubloonPacks > 0;
-  }
-
   function playMoreLabel(recommendation: PlayMoreRecommendation): string {
     if (recommendation.kind === 'battleTier') {
       const battles =
@@ -102,7 +83,7 @@
           : recommendation.targetDailyBattles >= 5
             ? '5+'
             : `${recommendation.targetDailyBattles}`;
-      return `Switch to ${battles} battles/day`;
+      return `Play ${battles} battles/day`;
     }
 
     if (recommendation.kind === 'daysPerWeek') {
@@ -132,6 +113,21 @@
   function conversionMixLabel(options: ConversionOption[]): string {
     return options.map(conversionLabel).join(' + ');
   }
+
+  const resourceGuides = [
+    {
+      label: 'How to earn coal',
+      href: 'https://worldofwarships.eu/en/news/game-guides/pocket-guide-coal/'
+    },
+    {
+      label: 'How to earn steel',
+      href: 'https://worldofwarships.eu/en/news/game-guides/pocket-guide-steel/'
+    },
+    {
+      label: 'How to earn research points',
+      href: 'https://worldofwarships.eu/en/news/game-guides/research-bureau-unique-rewards/'
+    }
+  ];
 </script>
 
 <section class="border-b border-white/15 pb-4">
@@ -153,148 +149,255 @@
         </p>
       {/if}
     </div>
-    {#if hasGoals}
+    {#if hasGoals && !covered}
       <span
-        class={`shrink-0 border px-2 py-1 text-xs font-semibold uppercase ${
-          covered
-            ? 'border-teal-200/40 bg-teal-200/15 text-teal-100'
-            : 'border-amber-200/40 bg-amber-200/15 text-amber-100'
-        }`}
+        class="shrink-0 border px-2 py-1 text-xs font-semibold uppercase border-amber-200/40 bg-amber-200/15 text-amber-100"
       >
-        {covered ? 'Covered' : 'Short'}
+        not enough
       </span>
     {/if}
   </div>
 
   {#if hasGoals}
-    <div class="mt-3 h-2 overflow-hidden bg-slate-950/50">
+    <div
+      class="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-slate-950/50"
+    >
       <div
         class={`h-full ${covered ? 'bg-teal-300' : 'bg-amber-300'}`}
         style={`width: ${progressPercent}%`}
       ></div>
     </div>
-    <div class="mt-2 text-sm text-cyan-50/70">
+    <div class="mt-2 text-xs text-cyan-50/70">
       {#if covered}
-        Goal covered, {formatNumber(spareTokens)} spare tokens =
-        {formatNumber(spareTokens * holidayConvoyEvent.leftoverCreditRate)}
-        credits.
+        Additional tokens will be turned into credits after the event ends.
       {:else}
         {formatNumber(summary.gap)} tokens short.
       {/if}
     </div>
   {/if}
-</section>
 
-{#if hasGoals && summary.gap > 0}
-  <section class="mt-4 space-y-3">
-    <div class="heading text-sm font-semibold uppercase text-cyan-50/75">
-      Close the gap
-    </div>
+  {#if hasGoals && summary.gap > 0}
+    <details class="pending-recommendations mt-4">
+      <summary
+        class="recommendation-summary heading relative cursor-pointer bg-amber-950/35 px-3 py-2 pr-8 text-sm font-semibold uppercase text-cyan-50/75 outline outline-1 -outline-offset-1 outline-amber-300/25 transition hover:text-cyan-50"
+      >
+        Show Recommendations
+      </summary>
 
-    {#if summary.playMore !== null}
-      <div class="border border-white/15 bg-slate-950/30 p-3">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <div class="font-semibold text-white">
-              {playMoreLabel(summary.playMore)}
-            </div>
-            <div class="mt-1 text-sm text-cyan-50/60">
-              Adds {formatNumber(summary.playMore.addedTokens)} tokens
-              {#if summary.playMore.lastGoalDateIso !== null}
-                · last goal by {formatShortDate(
-                  summary.playMore.lastGoalDateIso
-                )}
-              {/if}
+      <section class="mt-3 space-y-3">
+        {#if summary.playMore !== null}
+          <div
+            class="bg-amber-950/35 p-3 outline outline-1 -outline-offset-1 outline-amber-300/25"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-semibold text-white">
+                  {playMoreLabel(summary.playMore)}
+                </div>
+                <div class="mt-1 text-sm text-cyan-50/60">
+                  Adds {formatNumber(summary.playMore.addedTokens)} tokens
+                  {#if summary.playMore.lastGoalDateIso !== null}
+                    · last goal by {formatShortDate(
+                      summary.playMore.lastGoalDateIso
+                    )}
+                  {/if}
+                </div>
+              </div>
+              <button
+                type="button"
+                class="heading shrink-0 border border-amber-300/35 bg-amber-300/15 px-3 py-1.5 text-xs font-semibold uppercase text-amber-50 transition hover:bg-amber-300/25"
+                onclick={() => applyPlayMore(summary.playMore!)}
+              >
+                Apply
+              </button>
             </div>
           </div>
-          <button
-            type="button"
-            class="heading shrink-0 border border-cyan-200/30 bg-cyan-200/15 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50 transition hover:bg-cyan-200/25"
-            onclick={() => applyPlayMore(summary.playMore!)}
-          >
-            Apply
-          </button>
-        </div>
-      </div>
-    {/if}
+        {/if}
 
-    {#if summary.conversion !== null}
-      <div class="border border-white/15 bg-slate-950/30 p-3">
-        <div class="font-semibold text-white">Convert resources</div>
-        {#if summary.conversion.mode === 'single'}
-          <div class="mt-2 space-y-2">
-            {#each summary.conversion.options as option (option.resource)}
-              <div
-                class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm"
-              >
-                <span class="min-w-0">
-                  <span class="block font-semibold text-cyan-50/85">
-                    {conversionLabel(option)}
-                  </span>
-                  <span
-                    class={`block text-xs ${option.closesGap ? 'text-cyan-50/55' : 'text-amber-200/90'}`}
+        {#if summary.conversion !== null}
+          <div
+            class="bg-amber-950/35 p-3 outline outline-1 -outline-offset-1 outline-amber-300/25"
+          >
+            <div class="font-semibold text-white">Convert resources</div>
+            {#if summary.conversion.mode === 'single'}
+              <div class="mt-2 space-y-2">
+                {#each summary.conversion.options as option (option.resource)}
+                  <div
+                    class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm"
                   >
-                    {conversionStatus(option)}
-                  </span>
-                </span>
+                    <span class="min-w-0">
+                      <span class="block font-semibold text-cyan-50/85">
+                        {conversionLabel(option)}
+                      </span>
+                      <span
+                        class={`block text-xs ${option.closesGap ? 'text-cyan-50/55' : 'text-amber-200/90'}`}
+                      >
+                        {conversionStatus(option)}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      class="heading border border-amber-300/35 bg-amber-300/15 px-2.5 py-1.5 text-xs font-semibold uppercase text-amber-50 transition hover:bg-amber-300/25 disabled:cursor-not-allowed disabled:opacity-40"
+                      onclick={() => applyConversionOption(option)}
+                      disabled={option.additionalAmount <= 0}
+                    >
+                      Apply
+                    </button>
+                  </div>
+                {/each}
+              </div>
+            {:else}
+              {#if summary.conversion.mix.length > 0}
+                <div class="mt-2 text-sm text-cyan-50/65">
+                  {conversionMixLabel(summary.conversion.mix)}
+                </div>
+                {#if !summary.conversion.closesGap}
+                  <div class="mt-1 text-xs font-semibold text-amber-200">
+                    Owned resources leave {formatNumber(
+                      summary.conversion.remainingTokens
+                    )}
+                    tokens still short.
+                  </div>
+                {/if}
                 <button
                   type="button"
-                  class="heading border border-cyan-200/30 bg-cyan-200/15 px-2.5 py-1.5 text-xs font-semibold uppercase text-cyan-50 transition hover:bg-cyan-200/25 disabled:cursor-not-allowed disabled:opacity-40"
-                  onclick={() => applyConversionOption(option)}
-                  disabled={option.additionalAmount <= 0}
+                  class="heading mt-3 border border-amber-300/35 bg-amber-300/15 px-3 py-1.5 text-xs font-semibold uppercase text-amber-50 transition hover:bg-amber-300/25"
+                  onclick={applyConversionMix}
                 >
                   Apply
                 </button>
-              </div>
-            {/each}
-          </div>
-        {:else if summary.conversion.mix.length > 0}
-          <div class="mt-2 text-sm text-cyan-50/65">
-            {conversionMixLabel(summary.conversion.mix)}
-          </div>
-          {#if !summary.conversion.closesGap}
-            <div class="mt-1 text-xs font-semibold text-amber-200">
-              Owned resources leave {formatNumber(
-                summary.conversion.remainingTokens
-              )}
-              tokens still short.
-            </div>
-          {/if}
-          <button
-            type="button"
-            class="heading mt-3 border border-cyan-200/30 bg-cyan-200/15 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50 transition hover:bg-cyan-200/25"
-            onclick={applyConversionMix}
-          >
-            Apply
-          </button>
-        {:else}
-          <p class="mt-2 text-sm text-amber-100/90">
-            Your owned amounts cannot add usable conversion tokens yet.
-          </p>
-        {/if}
-      </div>
-    {/if}
+              {:else if summary.conversion.options.length === 0}
+                <p class="mt-2 text-sm text-amber-100/90">
+                  You don't own enough resources for additional conversions.
+                </p>
+              {/if}
 
-    {#if summary.trim !== null}
-      <div class="border border-white/15 bg-slate-950/30 p-3">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <div class="font-semibold text-white">Trim goals</div>
-            <div class="mt-1 text-sm text-cyan-50/60">
-              Drop
-              {summary.trim.droppedItems.map((item) => item.name).join(', ')}
-              to save {formatNumber(summary.trim.tokensSaved)} tokens.
-            </div>
+              {#if !summary.conversion.closesGap && summary.conversion.options.length === 0}
+                <div
+                  class="mt-3 border-t border-amber-300/20 pt-3 text-xs text-cyan-50/60"
+                >
+                  These guides show how to stock up on more resources:
+                </div>
+                <!-- eslint-disable svelte/no-navigation-without-resolve -->
+                <ul class="mt-2 space-y-1.5 text-sm">
+                  {#each resourceGuides as guide (guide.href)}
+                    <li>
+                      <a
+                        href={guide.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="font-semibold text-cyan-200 underline decoration-cyan-200/40 underline-offset-2 transition hover:text-cyan-100"
+                      >
+                        {guide.label}
+                      </a>
+                    </li>
+                  {/each}
+                </ul>
+                <!-- eslint-enable svelte/no-navigation-without-resolve -->
+              {/if}
+
+              {#if summary.conversion.options.length > 0}
+                <div
+                  class="mt-3 border-t border-amber-300/20 pt-3 text-xs text-cyan-50/60"
+                >
+                  If you have resources you haven't entered above, one of these
+                  covers the rest:
+                </div>
+                <div class="mt-2 space-y-2">
+                  {#each summary.conversion.options as option (option.resource)}
+                    <div
+                      class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm"
+                    >
+                      <span class="min-w-0">
+                        <span class="block font-semibold text-cyan-50/85">
+                          {conversionLabel(option)}
+                        </span>
+                        <span
+                          class={`block text-xs ${option.closesGap ? 'text-cyan-50/55' : 'text-amber-200/90'}`}
+                        >
+                          {conversionStatus(option)}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        class="heading border border-amber-300/35 bg-amber-300/15 px-2.5 py-1.5 text-xs font-semibold uppercase text-amber-50 transition hover:bg-amber-300/25 disabled:cursor-not-allowed disabled:opacity-40"
+                        onclick={() => applyConversionOption(option)}
+                        disabled={option.additionalAmount <= 0}
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            {/if}
           </div>
-          <button
-            type="button"
-            class="heading shrink-0 border border-cyan-200/30 bg-cyan-200/15 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50 transition hover:bg-cyan-200/25"
-            onclick={() => applyTrim(summary.trim!)}
-          >
-            Apply
-          </button>
-        </div>
-      </div>
-    {/if}
-  </section>
-{/if}
+        {/if}
+      </section>
+    </details>
+  {/if}
+</section>
+
+<style>
+  @keyframes recommendations-soft-pulse {
+    0%,
+    100% {
+      background-color: rgba(120, 53, 15, 0.35);
+      box-shadow: 0 0 0 0 rgba(251, 191, 36, 0);
+    }
+
+    50% {
+      background-color: rgba(120, 53, 15, 0.48);
+      box-shadow:
+        0 0 0 1px rgba(252, 211, 77, 0.18),
+        0 0 18px rgba(251, 191, 36, 0.12);
+    }
+  }
+
+  @keyframes recommendations-dot-pulse {
+    0%,
+    100% {
+      opacity: 0.55;
+      transform: translateY(-50%) scale(0.75);
+    }
+
+    50% {
+      opacity: 1;
+      transform: translateY(-50%) scale(1);
+    }
+  }
+
+  .pending-recommendations:not([open]) > .recommendation-summary {
+    animation: recommendations-soft-pulse 2.6s ease-in-out infinite;
+  }
+
+  .recommendation-summary::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 0.75rem;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 9999px;
+    background: #fcd34d;
+    box-shadow: 0 0 0 0.25rem rgba(252, 211, 77, 0.08);
+    opacity: 0;
+    transform: translateY(-50%) scale(0.75);
+  }
+
+  .pending-recommendations:not([open]) > .recommendation-summary::after {
+    animation: recommendations-dot-pulse 2.6s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pending-recommendations:not([open]) > .recommendation-summary,
+    .pending-recommendations:not([open]) > .recommendation-summary::after {
+      animation: none;
+    }
+
+    .pending-recommendations:not([open]) > .recommendation-summary::after {
+      opacity: 0.85;
+      transform: translateY(-50%) scale(0.9);
+    }
+  }
+</style>

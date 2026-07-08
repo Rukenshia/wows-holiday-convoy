@@ -18,7 +18,6 @@ import {
   type BattleStyle,
   type PlanInputs
 } from '$lib/plans/model';
-import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 
 export interface ResourceAmounts {
   coal: number;
@@ -56,30 +55,12 @@ export interface ConversionRecommendation {
   remainingTokens: number;
 }
 
-export interface TrimItem {
-  kind: 'ship' | 'doubloonPack';
-  key: string;
-  name: string;
-  tokenCost: number;
-  shipId?: number;
-}
-
-export interface TrimRecommendation {
-  droppedItems: TrimItem[];
-  droppedShipIds: number[];
-  doubloonPacks: number;
-  tokensSaved: number;
-  closesGap: boolean;
-  remainingTokens: number;
-}
-
 export interface GapRecommendations {
   goalCost: number;
   gap: number;
   projection: ProjectionResult;
   playMore: PlayMoreRecommendation | null;
   conversion: ConversionRecommendation | null;
-  trim: TrimRecommendation | null;
 }
 
 const singleResourceOrder: ResourceKind[] = ['coal', 'steel', 'researchPoints'];
@@ -116,8 +97,7 @@ export function buildGapRecommendations(
     gap,
     projection,
     playMore: recommendPlayMore(plan, gap, now),
-    conversion: recommendConversion(plan, gap),
-    trim: recommendTrim(plan, gap, now)
+    conversion: recommendConversion(plan, gap)
   };
 }
 
@@ -241,6 +221,10 @@ export function recommendConversion(
       break;
     }
 
+    if (ownedResourceAmount(plan, resource) === null) {
+      continue;
+    }
+
     const option = ownedResourceContribution(plan, resource, remainingTokens);
     if (option === null) {
       continue;
@@ -252,61 +236,24 @@ export function recommendConversion(
     remainingTokens = Math.max(0, remainingTokens - option.addedTokens);
   }
 
+  // Resources with unspecified owned amounts stay available as single-resource
+  // fallbacks for whatever the specified stockpiles cannot cover.
+  const fallbackOptions =
+    remainingTokens > 0
+      ? singleResourceOrder
+          .filter((resource) => ownedResourceAmount(plan, resource) === null)
+          .map((resource) =>
+            singleResourceRequirement(plan, resource, remainingTokens)
+          )
+          .filter((option) => option.addedTokens > 0)
+      : [];
+
   return {
     mode: 'ownedMix',
-    options: [],
+    options: fallbackOptions,
     mix,
     setAmounts: mixAmounts,
     addedTokens,
-    closesGap: remainingTokens === 0,
-    remainingTokens
-  };
-}
-
-export function recommendTrim(
-  plan: PlanInputs,
-  gap: number,
-  now?: Date
-): TrimRecommendation | null {
-  if (gap <= 0) {
-    return null;
-  }
-
-  const projection = projectHolidayConvoy(toGoalProjectionInput(plan, now));
-  const items = trimCandidates(plan);
-  let remainingCost = goalCost(plan);
-  const droppedItems: TrimItem[] = [];
-
-  for (const item of items) {
-    if (remainingCost <= projection.grossTokens) {
-      break;
-    }
-
-    droppedItems.push(item);
-    remainingCost -= item.tokenCost;
-  }
-
-  if (droppedItems.length === 0) {
-    return null;
-  }
-
-  const droppedShipIds = droppedItems.flatMap((item) =>
-    item.shipId === undefined ? [] : [item.shipId]
-  );
-  const doubloonPacks = droppedItems.filter(
-    (item) => item.kind === 'doubloonPack'
-  ).length;
-  const tokensSaved = droppedItems.reduce(
-    (total, item) => total + item.tokenCost,
-    0
-  );
-  const remainingTokens = Math.max(0, remainingCost - projection.grossTokens);
-
-  return {
-    droppedItems,
-    droppedShipIds,
-    doubloonPacks,
-    tokensSaved,
     closesGap: remainingTokens === 0,
     remainingTokens
   };
@@ -399,6 +346,10 @@ function ownedResourceContribution(
   const currentAmount = resourceAmount(plan, resource);
   const currentTokens = calculateResourceTokens(currentAmount, conversion);
   const ownedAmount = ownedResourceAmount(plan, resource);
+  if (ownedAmount === null) {
+    return null;
+  }
+
   const maximumAmount = Math.min(
     ownedAmount,
     conversion.maximumResourceAmount ?? Number.MAX_SAFE_INTEGER
@@ -456,7 +407,9 @@ function resourceAmountForTokens(
 
 function hasOwnedResources(plan: PlanInputs): boolean {
   return (
-    plan.ownedCoal > 0 || plan.ownedSteel > 0 || plan.ownedResearchPoints > 0
+    (plan.ownedCoal ?? 0) > 0 ||
+    (plan.ownedSteel ?? 0) > 0 ||
+    (plan.ownedResearchPoints ?? 0) > 0
   );
 }
 
@@ -479,7 +432,10 @@ function resourceAmount(plan: PlanInputs, resource: ResourceKind): number {
   }
 }
 
-function ownedResourceAmount(plan: PlanInputs, resource: ResourceKind): number {
+function ownedResourceAmount(
+  plan: PlanInputs,
+  resource: ResourceKind
+): number | null {
   switch (resource) {
     case 'coal':
       return plan.ownedCoal;
@@ -488,35 +444,4 @@ function ownedResourceAmount(plan: PlanInputs, resource: ResourceKind): number {
     case 'researchPoints':
       return plan.ownedResearchPoints;
   }
-}
-
-function trimCandidates(plan: PlanInputs): TrimItem[] {
-  const selectedShipIds = new Set(plan.selectedShipIds);
-  const shipItems = shipShopOffers
-    .filter((offer) => selectedShipIds.has(offer.id))
-    .map(
-      (offer): TrimItem => ({
-        kind: 'ship',
-        key: `ship-${offer.id}`,
-        name: offer.name,
-        tokenCost: offer.tokenCost,
-        shipId: offer.id
-      })
-    );
-  const packCount = clampWholeNumber(
-    plan.doubloonPacks,
-    0,
-    holidayConvoyEvent.doubloonPacks.length
-  );
-  const packItems = Array.from(
-    { length: packCount },
-    (_, index): TrimItem => ({
-      kind: 'doubloonPack',
-      key: `pack-${index}`,
-      name: `Doubloon pack ${index + 1}`,
-      tokenCost: holidayConvoyEvent.doubloonPackTokenCost
-    })
-  );
-
-  return [...shipItems, ...packItems].sort((a, b) => b.tokenCost - a.tokenCost);
 }

@@ -29,9 +29,10 @@ export interface PlanInputs {
   coal: number;
   steel: number;
   researchPoints: number;
-  ownedCoal: number;
-  ownedSteel: number;
-  ownedResearchPoints: number;
+  /** null means the user has not told us how much they own. */
+  ownedCoal: number | null;
+  ownedSteel: number | null;
+  ownedResearchPoints: number | null;
   includeDoubloonPacks: boolean;
   doubloonPacks: number;
   selectedShipIds: number[];
@@ -74,9 +75,9 @@ export function defaultPlanInputs(now?: Date): PlanInputs {
     coal: 0,
     steel: 0,
     researchPoints: 0,
-    ownedCoal: 0,
-    ownedSteel: 0,
-    ownedResearchPoints: 0,
+    ownedCoal: null,
+    ownedSteel: null,
+    ownedResearchPoints: null,
     includeDoubloonPacks: false,
     doubloonPacks: 0,
     selectedShipIds: []
@@ -203,14 +204,9 @@ export function sanitizePlan(value: unknown): Plan | null {
       Number.MAX_SAFE_INTEGER,
       0
     ),
-    ownedCoal: clampNumber(raw.ownedCoal, 0, Number.MAX_SAFE_INTEGER, 0),
-    ownedSteel: clampNumber(raw.ownedSteel, 0, Number.MAX_SAFE_INTEGER, 0),
-    ownedResearchPoints: clampNumber(
-      raw.ownedResearchPoints,
-      0,
-      Number.MAX_SAFE_INTEGER,
-      0
-    ),
+    ownedCoal: sanitizeOwnedAmount(raw.ownedCoal),
+    ownedSteel: sanitizeOwnedAmount(raw.ownedSteel),
+    ownedResearchPoints: sanitizeOwnedAmount(raw.ownedResearchPoints),
     includeDoubloonPacks: Boolean(raw.includeDoubloonPacks),
     doubloonPacks: clampNumber(
       raw.doubloonPacks,
@@ -240,6 +236,16 @@ export function sanitizeSelectedShipIds(value: unknown): number[] {
   }
 
   return [...selected];
+}
+
+// Older plans stored 0 as the prefilled default, which is indistinguishable
+// from "not specified" — treat anything non-positive as unknown.
+function sanitizeOwnedAmount(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+
+  return clampWholeNumber(value, 0, Number.MAX_SAFE_INTEGER);
 }
 
 function clampNumber(

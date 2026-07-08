@@ -58,9 +58,7 @@
 </script>
 
 <Box variant="subtle" padding="p-5 sm:p-6">
-  <div
-    class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
-  >
+  <div class="lg:grid lg:grid-cols-2 lg:items-center lg:gap-8">
     <div>
       <div class="heading text-sm font-semibold uppercase text-cyan-100/70">
         Holiday Convoy
@@ -74,33 +72,36 @@
         {formatWindow()}
       </div>
     </div>
-  </div>
 
-  <details class="mt-5 border-t border-white/15 pt-4" open>
-    <summary
-      class="heading cursor-pointer text-sm font-semibold uppercase text-cyan-50/80"
+    <details
+      class="mt-5 border-t border-white/15 pt-4 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0"
+      open
     >
-      How earning tokens works
-    </summary>
-    <ul class="mt-4 space-y-2.5 text-sm text-cyan-50/75">
-      <li class="flex gap-2">
-        <span class="text-cyan-200">1.</span>
-        <span> Play battles for tokens </span>
-      </li>
-      <li class="flex gap-2">
-        <span class="text-cyan-200">2.</span>
-        <span>
-          Convert spare coal, steel and research points straight into tokens.
-        </span>
-      </li>
-      <li class="flex gap-2">
-        <span class="text-cyan-200">3.</span>
-        <span>
-          Spend tokens on rewards. Leftover tokens convert to {formatNumber(
-            holidayConvoyEvent.leftoverCreditRate
-          )} credits each.
-        </span>
-      </li>
-    </ul>
-  </details>
+      <summary
+        class="heading cursor-pointer text-sm font-semibold uppercase text-cyan-50/80"
+      >
+        How earning tokens works
+      </summary>
+      <ul class="mt-4 space-y-2.5 text-sm text-cyan-50/75">
+        <li class="flex gap-2">
+          <span class="text-cyan-200">1.</span>
+          <span> Play battles for tokens </span>
+        </li>
+        <li class="flex gap-2">
+          <span class="text-cyan-200">2.</span>
+          <span>
+            Convert spare coal, steel and research points straight into tokens.
+          </span>
+        </li>
+        <li class="flex gap-2">
+          <span class="text-cyan-200">3.</span>
+          <span>
+            Spend tokens on rewards. Leftover tokens convert to {formatNumber(
+              holidayConvoyEvent.leftoverCreditRate
+            )} credits each.
+          </span>
+        </li>
+      </ul>
+    </details>
+  </div>
 </Box>

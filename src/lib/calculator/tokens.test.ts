@@ -11,8 +11,14 @@ import {
   schedulePurchases,
   type ProjectionInput
 } from './tokens';
+import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 
 const beforeEvent = new Date('2026-06-20T12:00:00Z');
+const firstShipOffer = shipShopOffers[0];
+const secondShipOffer = shipShopOffers[1];
+const unreleasedShipOffer = shipShopOffers.find(
+  (offer) => offer.id === 1511002
+)!;
 
 describe('holiday convoy event constants', () => {
   it('derives inclusive earning days from August 12 through January 31', () => {
@@ -95,16 +101,16 @@ describe('full calculator', () => {
   it('subtracts selected ship purchases from remaining tokens', () => {
     const result = calculateHolidayConvoy({
       dailyBattles: 5,
-      daysPlayed: 20,
+      daysPlayed: 60,
       coal: 0,
       steel: 0,
       researchPoints: 0,
       doubloonPacks: 0,
-      selectedShipIds: [3248404240]
+      selectedShipIds: [firstShipOffer.id]
     });
 
-    expect(result.missionTokens).toBe(24000);
-    expect(result.shipPurchaseCost).toBe(12000);
+    expect(result.missionTokens).toBe(72000);
+    expect(result.shipPurchaseCost).toBe(firstShipOffer.tokenCost);
     expect(result.remainingTokens).toBe(12000);
   });
 });
@@ -185,15 +191,17 @@ describe('token projection', () => {
       steel: 0,
       researchPoints: 0,
       doubloonPacks: 1,
-      selectedShipIds: [3256759600],
+      selectedShipIds: [secondShipOffer.id],
       now: beforeEvent
     });
 
     expect(result.grossTokens).toBe(12000);
-    expect(result.shipPurchaseCost).toBe(18000);
+    expect(result.shipPurchaseCost).toBe(secondShipOffer.tokenCost);
     expect(result.doubloonPackCost).toBe(9000);
     expect(result.purchaseSchedule.spentTokens).toBe(9000);
-    expect(result.purchaseSchedule.unaffordableTokens).toBe(18000);
+    expect(result.purchaseSchedule.unaffordableTokens).toBe(
+      secondShipOffer.tokenCost
+    );
     expect(result.projectedTokens).toBe(3000);
   });
 });
@@ -203,32 +211,51 @@ describe('purchase scheduling', () => {
     const schedule = schedulePurchases({
       battlesPerDay: 5,
       paceMode: 'total',
-      totalDays: 20,
+      totalDays: 60,
       coal: 0,
       steel: 0,
       researchPoints: 0,
       doubloonPacks: 1,
-      selectedShipIds: [3248404240],
+      selectedShipIds: [firstShipOffer.id],
       now: beforeEvent
     });
 
     expect(schedule.purchases.map((purchase) => purchase.key)).toEqual([
-      'ship-3248404240',
+      `ship-${firstShipOffer.id}`,
       'pack-0'
     ]);
     expect(schedule.purchases[0]).toMatchObject({
       affordable: true,
-      elapsedDays: 10,
-      dateIso: '2026-08-21',
+      elapsedDays: 50,
+      dateIso: '2026-09-30',
       balanceAfter: 0
     });
     expect(schedule.purchases[1]).toMatchObject({
       affordable: true,
-      elapsedDays: 18,
-      dateIso: '2026-08-29',
+      elapsedDays: 58,
+      dateIso: '2026-10-08',
       balanceAfter: 600
     });
-    expect(schedule.spentTokens).toBe(21000);
+    expect(schedule.spentTokens).toBe(firstShipOffer.tokenCost + 9000);
+  });
+
+  it('schedules selected ships in selection order instead of shop order', () => {
+    const schedule = schedulePurchases({
+      battlesPerDay: 5,
+      paceMode: 'total',
+      totalDays: 120,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 0,
+      selectedShipIds: [secondShipOffer.id, firstShipOffer.id],
+      now: beforeEvent
+    });
+
+    expect(schedule.purchases.map((purchase) => purchase.key)).toEqual([
+      `ship-${secondShipOffer.id}`,
+      `ship-${firstShipOffer.id}`
+    ]);
   });
 
   it('allows day-0 purchases funded purely by resource conversions', () => {
@@ -236,11 +263,11 @@ describe('purchase scheduling', () => {
       battlesPerDay: 0,
       paceMode: 'total',
       totalDays: 0,
-      coal: 50000,
+      coal: 200000,
       steel: 0,
       researchPoints: 0,
       doubloonPacks: 0,
-      selectedShipIds: [3248404240],
+      selectedShipIds: [firstShipOffer.id],
       now: beforeEvent
     });
 
@@ -248,9 +275,31 @@ describe('purchase scheduling', () => {
       affordable: true,
       elapsedDays: 0,
       dateIso: '2026-08-12',
-      balanceAfter: 3000
+      balanceAfter: 0
     });
-    expect(schedule.spentTokens).toBe(12000);
+    expect(schedule.spentTokens).toBe(firstShipOffer.tokenCost);
+  });
+
+  it('waits for a ship release date even when tokens are ready earlier', () => {
+    const schedule = schedulePurchases({
+      battlesPerDay: 0,
+      paceMode: 'total',
+      totalDays: 0,
+      coal: 650000,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 0,
+      selectedShipIds: [unreleasedShipOffer.id],
+      now: beforeEvent
+    });
+
+    expect(schedule.purchases[0]).toMatchObject({
+      affordable: true,
+      elapsedDays: 123,
+      dateIso: '2026-12-12',
+      balanceAfter: 55000
+    });
+    expect(schedule.spentTokens).toBe(unreleasedShipOffer.tokenCost);
   });
 
   it('flags unaffordable purchases while still scheduling later cheaper ones', () => {
@@ -262,12 +311,12 @@ describe('purchase scheduling', () => {
       steel: 0,
       researchPoints: 0,
       doubloonPacks: 1,
-      selectedShipIds: [3256759600],
+      selectedShipIds: [secondShipOffer.id],
       now: beforeEvent
     });
 
     expect(schedule.purchases[0]).toMatchObject({
-      key: 'ship-3256759600',
+      key: `ship-${secondShipOffer.id}`,
       affordable: false,
       elapsedDays: null,
       dateIso: null,
@@ -281,7 +330,7 @@ describe('purchase scheduling', () => {
       balanceAfter: 600
     });
     expect(schedule.spentTokens).toBe(9000);
-    expect(schedule.unaffordableTokens).toBe(18000);
+    expect(schedule.unaffordableTokens).toBe(secondShipOffer.tokenCost);
   });
 
   it('uses the same dates for full-week and total-day pacing', () => {
@@ -314,12 +363,12 @@ describe('purchase scheduling', () => {
     const input: ProjectionInput = {
       battlesPerDay: 5,
       paceMode: 'total',
-      totalDays: 20,
+      totalDays: 60,
       coal: 0,
       steel: 0,
       researchPoints: 0,
       doubloonPacks: 1,
-      selectedShipIds: [3248404240],
+      selectedShipIds: [firstShipOffer.id],
       now: beforeEvent
     };
     const purchase = schedulePurchases(input).purchases[0];

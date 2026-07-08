@@ -21,6 +21,25 @@
   } = $props();
 
   let chartOpen = $state(false);
+  let confirmingClear = $state(false);
+  let confirmingClearTimeout: ReturnType<typeof setTimeout> | undefined;
+
+  function clearAllPlans(): void {
+    clearTimeout(confirmingClearTimeout);
+
+    if (!confirmingClear) {
+      confirmingClear = true;
+      // Safari never focuses clicked buttons, so blur alone can't disarm.
+      confirmingClearTimeout = setTimeout(
+        () => (confirmingClear = false),
+        4000
+      );
+      return;
+    }
+
+    planStore.clear();
+    confirmingClear = false;
+  }
 
   let comparisons = $derived(
     planStore.plans.map((plan) => {
@@ -105,6 +124,19 @@
         + New plan
       </button>
     {/if}
+
+    <button
+      type="button"
+      class={`heading w-full px-3 py-2 text-xs font-semibold uppercase transition ${
+        confirmingClear
+          ? 'border border-red-300/50 bg-red-400/15 text-red-100 hover:bg-red-400/25'
+          : 'text-cyan-50/45 hover:text-red-200'
+      }`}
+      onclick={clearAllPlans}
+      onblur={() => (confirmingClear = false)}
+    >
+      {confirmingClear ? 'Press again to delete all plans' : 'Delete all plans'}
+    </button>
   </div>
 
   <details class="mt-4 border-t border-white/15 pt-3">
@@ -134,7 +166,7 @@
   </details>
 
   {#if activePurchases.length > 0}
-    <details class="mt-4 border-t border-white/15 pt-3">
+    <details class="mt-4 border-t border-white/15 pt-3" open>
       <summary
         class="heading cursor-pointer text-sm font-semibold uppercase text-cyan-50/75"
       >
@@ -155,7 +187,7 @@
             </span>
             {#if purchase.affordable && purchase.dateIso !== null}
               <span class="font-semibold text-teal-200">
-                ✓ {formatShortDate(purchase.dateIso)}
+                {formatShortDate(purchase.dateIso)}
               </span>
             {:else}
               <span class="font-semibold text-amber-200">

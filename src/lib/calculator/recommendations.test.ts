@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { defaultPlanInputs, type PlanInputs } from '$lib/plans/model';
+import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 import {
   buildGapRecommendations,
   goalCost,
   goalGap,
   recommendConversion,
-  recommendPlayMore,
-  recommendTrim
+  recommendPlayMore
 } from './recommendations';
 
 const beforeEvent = new Date('2026-06-20T12:00:00Z');
+const firstShipOffer = shipShopOffers[0];
+const secondShipOffer = shipShopOffers[1];
+const defaultGoalCost =
+  firstShipOffer.tokenCost + secondShipOffer.tokenCost + 18000;
+const defaultGoalGap = defaultGoalCost - 22200;
 
 function makePlan(overrides: Partial<PlanInputs> = {}): PlanInputs {
   return {
@@ -17,7 +22,7 @@ function makePlan(overrides: Partial<PlanInputs> = {}): PlanInputs {
     dailyBattles: 1,
     battleStyle: 'casual',
     daysPerWeek: 3,
-    selectedShipIds: [3248404240, 3256759600],
+    selectedShipIds: [firstShipOffer.id, secondShipOffer.id],
     doubloonPacks: 2,
     includeDoubloonPacks: true,
     ...overrides
@@ -28,13 +33,17 @@ describe('goal gap recommendations', () => {
   it('calculates goal cost and shortfall from selected purchases', () => {
     const plan = makePlan();
 
-    expect(goalCost(plan)).toBe(48000);
-    expect(goalGap(plan, beforeEvent)).toBe(25800);
-    expect(buildGapRecommendations(plan, beforeEvent).gap).toBe(25800);
+    expect(goalCost(plan)).toBe(defaultGoalCost);
+    expect(goalGap(plan, beforeEvent)).toBe(defaultGoalGap);
+    expect(buildGapRecommendations(plan, beforeEvent).gap).toBe(defaultGoalGap);
   });
 
   it('recommends the smallest sufficient single play change', () => {
-    const recommendation = recommendPlayMore(makePlan(), 25800, beforeEvent);
+    const recommendation = recommendPlayMore(
+      makePlan({ selectedShipIds: [], doubloonPacks: 5 }),
+      25800,
+      beforeEvent
+    );
 
     expect(recommendation).toMatchObject({
       kind: 'battleTier',
@@ -178,22 +187,49 @@ describe('conversion recommendations', () => {
       remainingTokens: 10800
     });
   });
-});
 
-describe('trim recommendations', () => {
-  it('drops the most expensive goals until the plan is covered', () => {
-    const recommendation = recommendTrim(makePlan(), 25800, beforeEvent);
+  it('falls back to unspecified resources when owned amounts run out', () => {
+    const recommendation = recommendConversion(
+      makePlan({ ownedCoal: 50000 }),
+      25800
+    );
+
+    expect(recommendation?.options).toMatchObject([
+      {
+        resource: 'steel',
+        amount: 3600,
+        closesGap: true
+      },
+      {
+        resource: 'researchPoints',
+        amount: 7200,
+        closesGap: true
+      }
+    ]);
+  });
+
+  it('excludes explicitly zero-owned resources from fallbacks', () => {
+    const recommendation = recommendConversion(
+      makePlan({ ownedCoal: 50000, ownedSteel: 0 }),
+      25800
+    );
+
+    expect(recommendation?.options.map((option) => option.resource)).toEqual([
+      'researchPoints'
+    ]);
+  });
+
+  it('offers no fallbacks when every owned amount is specified', () => {
+    const recommendation = recommendConversion(
+      makePlan({ ownedCoal: 50000, ownedSteel: 0, ownedResearchPoints: 0 }),
+      25800
+    );
 
     expect(recommendation).toMatchObject({
-      droppedShipIds: [3256759600, 3248404240],
-      doubloonPacks: 0,
-      tokensSaved: 30000,
-      closesGap: true,
-      remainingTokens: 0
+      mode: 'ownedMix',
+      closesGap: false,
+      remainingTokens: 10800
     });
-    expect(recommendation?.droppedItems.map((item) => item.name)).toEqual([
-      'Södermanland',
-      'Statenland'
-    ]);
+    expect(recommendation?.options).toEqual([]);
   });
 });

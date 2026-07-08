@@ -13,8 +13,11 @@ import {
   toProjectionInput,
   type Plan
 } from './model';
+import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 
 const beforeEvent = new Date('2026-06-20T12:00:00Z');
+const firstShipOffer = shipShopOffers[0];
+const secondShipOffer = shipShopOffers[1];
 
 function makePlan(overrides: Partial<Plan> = {}): Plan {
   return {
@@ -34,9 +37,9 @@ describe('plan defaults', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      ownedCoal: 0,
-      ownedSteel: 0,
-      ownedResearchPoints: 0,
+      ownedCoal: null,
+      ownedSteel: null,
+      ownedResearchPoints: null,
       includeDoubloonPacks: false,
       doubloonPacks: 0,
       selectedShipIds: []
@@ -72,13 +75,13 @@ describe('projection input mapping', () => {
       dailyBattles: 3,
       includeDoubloonPacks: false,
       doubloonPacks: 3,
-      selectedShipIds: [3248404240]
+      selectedShipIds: [firstShipOffer.id]
     });
 
     const input = toProjectionInput(plan);
     expect(input.battlesPerDay).toBe(3);
     expect(input.doubloonPacks).toBe(0);
-    expect(input.selectedShipIds).toEqual([3248404240]);
+    expect(input.selectedShipIds).toEqual([firstShipOffer.id]);
   });
 
   it('passes selected packs through when enabled', () => {
@@ -148,9 +151,22 @@ describe('plan storage', () => {
     });
 
     const parsed = parseStoredPlans(raw);
-    expect(parsed?.plans[0].ownedCoal).toBe(0);
-    expect(parsed?.plans[0].ownedSteel).toBe(0);
-    expect(parsed?.plans[0].ownedResearchPoints).toBe(0);
+    expect(parsed?.plans[0].ownedCoal).toBeNull();
+    expect(parsed?.plans[0].ownedSteel).toBeNull();
+    expect(parsed?.plans[0].ownedResearchPoints).toBeNull();
+  });
+
+  it('treats legacy prefilled zero owned amounts as unspecified', () => {
+    const sanitized = sanitizePlan({
+      ...makePlan(),
+      ownedCoal: 0,
+      ownedSteel: 20000,
+      ownedResearchPoints: 0
+    });
+
+    expect(sanitized?.ownedCoal).toBeNull();
+    expect(sanitized?.ownedSteel).toBe(20000);
+    expect(sanitized?.ownedResearchPoints).toBeNull();
   });
 
   it('sanitizes out-of-range and malformed plan fields', () => {
@@ -167,7 +183,7 @@ describe('plan storage', () => {
       paceMode: 'weird',
       battleStyle: 'nope',
       colorIndex: -3,
-      selectedShipIds: [3248404240, 3248404240, 123]
+      selectedShipIds: [firstShipOffer.id, firstShipOffer.id, 123]
     });
 
     expect(sanitized).not.toBeNull();
@@ -176,19 +192,24 @@ describe('plan storage', () => {
     expect(sanitized?.totalDays).toBe(0);
     expect(sanitized?.doubloonPacks).toBe(7);
     expect(sanitized?.coal).toBe(0);
-    expect(sanitized?.ownedCoal).toBe(0);
+    expect(sanitized?.ownedCoal).toBeNull();
     expect(sanitized?.ownedSteel).toBe(123);
-    expect(sanitized?.ownedResearchPoints).toBe(0);
+    expect(sanitized?.ownedResearchPoints).toBeNull();
     expect(sanitized?.paceMode).toBe('perWeek');
     expect(sanitized?.battleStyle).toBe('max');
     expect(sanitized?.colorIndex).toBe(0);
-    expect(sanitized?.selectedShipIds).toEqual([3248404240]);
+    expect(sanitized?.selectedShipIds).toEqual([firstShipOffer.id]);
   });
 
   it('sanitizes stale selected ship ids', () => {
     expect(
-      sanitizeSelectedShipIds([3248404240, 123, '3248404240', 3256759600])
-    ).toEqual([3248404240, 3256759600]);
+      sanitizeSelectedShipIds([
+        firstShipOffer.id,
+        123,
+        `${firstShipOffer.id}`,
+        secondShipOffer.id
+      ])
+    ).toEqual([firstShipOffer.id, secondShipOffer.id]);
   });
 
   it('rejects plans without a usable id or name', () => {

@@ -58,6 +58,7 @@ export interface ScheduledPurchase {
   key: string;
   name: string;
   tokenCost: number;
+  releaseDate?: string;
   affordable: boolean;
   elapsedDays: number | null;
   dateIso: string | null;
@@ -75,6 +76,7 @@ interface PurchaseRequest {
   key: string;
   name: string;
   tokenCost: number;
+  releaseDate?: string;
 }
 
 export const defaultCalculatorInput: CalculatorInput = {
@@ -216,8 +218,12 @@ export function schedulePurchases(input: ProjectionInput): PurchaseSchedule {
   let unaffordableTokens = 0;
   const scheduled = purchases.map((purchase): ScheduledPurchase => {
     let scheduledDay: number | null = null;
+    const firstEligibleDay =
+      purchase.releaseDate === undefined
+        ? cursor
+        : Math.max(cursor, elapsedDayForDate(purchase.releaseDate, input.now));
     for (
-      let elapsedDays = cursor;
+      let elapsedDays = firstEligibleDay;
       elapsedDays <= availableDays;
       elapsedDays += 1
     ) {
@@ -394,15 +400,27 @@ function clampDaysPerWeek(value = 7): number {
 }
 
 function buildPurchaseRequests(input: ProjectionInput): PurchaseRequest[] {
-  const selectedShipIds = new Set(input.selectedShipIds ?? []);
-  const shipPurchases = shipShopOffers
-    .filter((offer) => selectedShipIds.has(offer.id))
+  const shipOffersById = new Map(
+    shipShopOffers.map((offer) => [offer.id, offer])
+  );
+  const seenShipIds = new Set<number>();
+  const shipPurchases = (input.selectedShipIds ?? [])
+    .flatMap((shipId) => {
+      if (seenShipIds.has(shipId)) {
+        return [];
+      }
+
+      seenShipIds.add(shipId);
+      const offer = shipOffersById.get(shipId);
+      return offer === undefined ? [] : [offer];
+    })
     .map(
       (offer): PurchaseRequest => ({
         kind: 'ship',
         key: `ship-${offer.id}`,
         name: offer.name,
-        tokenCost: offer.tokenCost
+        tokenCost: offer.tokenCost,
+        releaseDate: offer.releaseDate
       })
     );
   const packCount = clampWholeNumber(
@@ -455,6 +473,16 @@ function dateIsoForElapsedDay(elapsedDays: number, now?: Date): string {
   return new Date(getReferenceStartUtc(now) + dateOffset * 86_400_000)
     .toISOString()
     .slice(0, 10);
+}
+
+function elapsedDayForDate(dateIso: string, now?: Date): number {
+  const target = Date.UTC(...parseIsoDate(dateIso));
+  const referenceStart = getReferenceStartUtc(now);
+  if (target <= referenceStart) {
+    return 0;
+  }
+
+  return Math.floor((target - referenceStart) / 86_400_000) + 1;
 }
 
 export function getReferenceStartUtc(now = new Date()): number {

@@ -5,19 +5,19 @@
     id,
     label,
     value = $bindable(0),
-    step = 1,
     min = 0,
     max,
     icon,
     iconAlt = '',
     help,
     hint,
-    hideLabel = false
+    hideLabel = false,
+    nullable = false,
+    placeholder
   }: {
     id: string;
     label: string;
-    value: number;
-    step?: number;
+    value: number | null;
     min?: number;
     max?: number;
     icon?: string;
@@ -25,6 +25,8 @@
     help?: string;
     hint?: Snippet;
     hideLabel?: boolean;
+    nullable?: boolean;
+    placeholder?: string;
   } = $props();
 
   function clamp(next: number): number {
@@ -38,15 +40,14 @@
     return result;
   }
 
-  let atMin = $derived(typeof min === 'number' && value <= min);
-  let atMax = $derived(typeof max === 'number' && value >= max);
-
-  function decrement(): void {
-    value = clamp((value || 0) - step);
-  }
-
-  function increment(): void {
-    value = clamp((value || 0) + step);
+  function handleBlur(): void {
+    if (value === null) {
+      if (!nullable) {
+        value = clamp(0);
+      }
+      return;
+    }
+    value = clamp(value);
   }
 </script>
 
@@ -59,38 +60,17 @@
     {/if}
     {label}
   </span>
-  <div class="flex">
-    <button
-      type="button"
-      class="flex w-12 shrink-0 items-center justify-center border border-r-0 border-white/20 bg-slate-950/45 text-xl font-bold text-cyan-50 transition hover:bg-slate-950/70 disabled:cursor-not-allowed disabled:opacity-35"
-      onclick={decrement}
-      disabled={atMin}
-      aria-label={`Decrease ${label}`}
-      tabindex="-1"
-    >
-      &minus;
-    </button>
-    <input
-      {id}
-      type="number"
-      bind:value
-      {step}
-      {min}
-      {max}
-      inputmode="numeric"
-      class="w-full min-w-0 border-y border-white/20 bg-slate-950/45 px-3 py-3 text-center text-lg font-semibold text-white outline-none transition focus:border-cyan-200/80 focus:bg-slate-950/65"
-    />
-    <button
-      type="button"
-      class="flex w-12 shrink-0 items-center justify-center border border-l-0 border-white/20 bg-slate-950/45 text-xl font-bold text-cyan-50 transition hover:bg-slate-950/70 disabled:cursor-not-allowed disabled:opacity-35"
-      onclick={increment}
-      disabled={atMax}
-      aria-label={`Increase ${label}`}
-      tabindex="-1"
-    >
-      +
-    </button>
-  </div>
+  <input
+    {id}
+    type="number"
+    bind:value
+    {min}
+    {max}
+    {placeholder}
+    inputmode="numeric"
+    onblur={handleBlur}
+    class="w-full min-w-0 border border-white/20 bg-slate-950/45 px-3 py-3 text-center text-lg font-semibold tabular-nums text-white outline-none transition placeholder:text-sm placeholder:font-normal placeholder:normal-case placeholder:text-cyan-50/35 focus:border-cyan-200/80 focus:bg-slate-950/65"
+  />
   {#if hint}
     <span class="mt-2 block text-sm font-semibold text-cyan-200/85"
       >{@render hint()}</span
@@ -100,3 +80,17 @@
     <span class="mt-1 block text-sm text-cyan-50/55">{help}</span>
   {/if}
 </label>
+
+<style>
+  /* Hide the native number spinners; values are arbitrary anyway. */
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+</style>

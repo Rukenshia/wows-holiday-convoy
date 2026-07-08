@@ -35,7 +35,10 @@
   import { decodeSharedPlan } from '$lib/plans/share';
   import { shareUi } from '$lib/plans/share-ui.svelte';
   import { planStore } from '$lib/plans/store.svelte';
-  import { shipShopOffers } from '$lib/shop/generated-ship-offers';
+  import {
+    shipShopOffers,
+    type ShipShopOffer
+  } from '$lib/shop/generated-ship-offers';
   import {
     battlePeriodOptions,
     cleanWargamingAuthUrl,
@@ -53,6 +56,7 @@
   const sessionStorageKey = 'wows-holiday-convoy:wargaming-session';
   const realmStorageKey = 'wows-holiday-convoy:wargaming-realm';
   const daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
+  const shipOfferGroups = groupShipOffersByUpdate(shipShopOffers);
 
   let selectedBattlePeriod = $state<BattlePeriodDays>(30);
   let selectedRealm = $state<WowsRealm>('eu');
@@ -86,6 +90,32 @@
       (purchase) => purchase.kind === 'doubloonPack'
     )
   );
+
+  function groupShipOffersByUpdate(
+    offers: readonly ShipShopOffer[]
+  ): { availableUpdate: string; offers: ShipShopOffer[] }[] {
+    const groups: { availableUpdate: string; offers: ShipShopOffer[] }[] = [];
+
+    for (const offer of offers) {
+      const group = groups.find(
+        (candidate) => candidate.availableUpdate === offer.availableUpdate
+      );
+      if (group === undefined) {
+        groups.push({
+          availableUpdate: offer.availableUpdate,
+          offers: [offer]
+        });
+      } else {
+        group.offers.push(offer);
+      }
+    }
+
+    return groups;
+  }
+
+  function shipUpdateHeadingId(update: string): string {
+    return `ship-update-${update.replace(/\./g, '-')}`;
+  }
 
   $effect(() => {
     planStore.persist();
@@ -351,20 +381,69 @@
           </Title>
         </div>
 
-        {#if shipShopOffers.length > 0}
-          <div class="mt-5 grid grid-cols-1 gap-3 xl:grid-cols-2">
-            {#each shipShopOffers as offer (offer.id)}
-              <ShipPurchaseToggle
-                {offer}
-                selected={plan.selectedShipIds.includes(offer.id)}
-                scheduled={scheduleForShip(offer.id)}
-                onToggle={() => toggleShipPurchase(offer.id)}
-              />
+        {#if shipOfferGroups.length > 0}
+          <div class="mt-5 space-y-5">
+            {#each shipOfferGroups as group (group.availableUpdate)}
+              <section
+                class="space-y-3"
+                aria-labelledby={shipUpdateHeadingId(group.availableUpdate)}
+              >
+                <div
+                  class="grid grid-cols-[minmax(1rem,1fr)_auto_minmax(1rem,1fr)] items-center gap-3"
+                >
+                  <hr class="border-0 border-t border-cyan-100/20" />
+                  <h3
+                    id={shipUpdateHeadingId(group.availableUpdate)}
+                    class="heading flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs font-semibold uppercase text-cyan-100/70"
+                  >
+                    <span
+                      class="border border-cyan-100/20 bg-cyan-200/10 px-2 py-1 text-cyan-50"
+                    >
+                      Update {group.availableUpdate}
+                    </span>
+                    <span class="text-cyan-50/45">
+                      {group.offers.length}
+                      {group.offers.length === 1 ? 'ship' : 'ships'}
+                    </span>
+                  </h3>
+                  <hr class="border-0 border-t border-cyan-100/20" />
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                  {#each group.offers as offer (offer.id)}
+                    <ShipPurchaseToggle
+                      {offer}
+                      selected={plan.selectedShipIds.includes(offer.id)}
+                      selectionOrder={plan.selectedShipIds.indexOf(offer.id) +
+                        1}
+                      scheduled={scheduleForShip(offer.id)}
+                      onToggle={() => toggleShipPurchase(offer.id)}
+                    />
+                  {/each}
+                </div>
+              </section>
             {/each}
           </div>
         {/if}
 
-        <div class="mt-5 overflow-hidden border border-white/15">
+        <div
+          class="mt-5 grid grid-cols-[minmax(1rem,1fr)_auto_minmax(1rem,1fr)] items-center gap-3"
+        >
+          <hr class="border-0 border-t border-cyan-100/20" />
+          <h3
+            class="heading flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs font-semibold uppercase text-cyan-100/70"
+          >
+            <span
+              class="border border-cyan-100/20 bg-cyan-200/10 px-2 py-1 text-cyan-50"
+            >
+              Other
+            </span>
+            <span class="text-cyan-50/45"> 1 item </span>
+          </h3>
+          <hr class="border-0 border-t border-cyan-100/20" />
+        </div>
+
+        <div class="mt-3 overflow-hidden border border-white/15">
           <div
             class="heading hidden grid-cols-[minmax(11rem,1.1fr)_minmax(9rem,0.8fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)] gap-4 border-b border-white/15 bg-white/[0.04] px-5 py-3 text-xs font-semibold uppercase text-cyan-100/65 sm:grid"
           >
@@ -379,7 +458,7 @@
             label="Doubloon pack"
             unit="pack"
             inputLabel="Doubloon packs"
-            help={`${holidayConvoyEvent.doubloonPacks.length} packs are configured for this event.`}
+            help={`A maximum of ${holidayConvoyEvent.doubloonPacks.length} can be purchased.`}
             tokenCost={holidayConvoyEvent.doubloonPackTokenCost}
             max={holidayConvoyEvent.doubloonPacks.length}
             schedule={doubloonPackSchedule}
@@ -391,7 +470,7 @@
           class="mt-4 flex items-center justify-end border-t border-white/15 pt-4 text-sm text-cyan-50/70"
         >
           <span>
-            Goal total:
+            Total:
             <strong class="text-white"
               >{formatNumber(activeGoalCost)} tokens</strong
             >
@@ -589,7 +668,6 @@
                 label="Total days"
                 bind:value={plan.totalDays}
                 min={0}
-                step={1}
                 max={earningDays}
                 help={`Up to ${formatNumber(earningDays)} earning days remain until the event ends.`}
                 hideLabel
@@ -606,33 +684,21 @@
           <Title size="text-2xl sm:text-3xl">
             What can you convert?
             {#snippet subtitle()}
-              Trade stockpiled resources for tokens. Owned amounts are optional
-              and shape recommendations.
+              Trade stockpiled resources for tokens. Entering what you own is
+              optional and sharpens recommendations.
             {/snippet}
           </Title>
         </div>
 
         <div class="mt-5 overflow-hidden border border-white/15">
-          <div
-            class="heading hidden grid-cols-[minmax(10rem,1fr)_minmax(8rem,0.8fr)_minmax(11rem,1fr)_minmax(11rem,1fr)_minmax(8rem,0.7fr)] gap-4 border-b border-white/15 bg-white/[0.04] px-5 py-3 text-xs font-semibold uppercase text-cyan-100/65 sm:grid"
-          >
-            <span>Resource</span>
-            <span>Rate</span>
-            <span>Amount</span>
-            <span>You own</span>
-            <span>Tokens</span>
-          </div>
           <ResourceToggle
             id="coal"
             icon={coalIcon}
             label="Coal"
             unit="coal"
             inputLabel="Coal to spend"
-            help="10 coal gives 3 tokens, capped at 650,000 coal."
             conversion={holidayConvoyEvent.resourceConversions.coal}
-            step={5000}
             showOwned
-            ownedLabel="Coal you own"
             bind:value={plan.coal}
             bind:owned={plan.ownedCoal}
           />
@@ -643,11 +709,8 @@
               label="Steel"
               unit="steel"
               inputLabel="Steel to spend"
-              help="1 steel gives 3 tokens, starting at 500 steel."
               conversion={holidayConvoyEvent.resourceConversions.steel}
-              step={500}
               showOwned
-              ownedLabel="Steel you own"
               bind:value={plan.steel}
               bind:owned={plan.ownedSteel}
             />
@@ -659,11 +722,8 @@
               unit="research points"
               icon={researchPointsIcon}
               inputLabel="Research points to spend"
-              help="2 research points give 3 tokens, starting at 1,000 points."
               conversion={holidayConvoyEvent.resourceConversions.researchPoints}
-              step={1000}
               showOwned
-              ownedLabel="Research points you own"
               bind:value={plan.researchPoints}
               bind:owned={plan.ownedResearchPoints}
             />
@@ -673,7 +733,9 @@
     </section>
 
     <!-- Plans dock -->
-    <aside class="hidden lg:sticky lg:top-6 lg:block lg:self-start">
+    <aside
+      class="hidden lg:sticky lg:top-6 lg:block lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto"
+    >
       <PlanDock />
     </aside>
   </div>
@@ -697,9 +759,7 @@
         style={`background-color: ${planColor(plan)};`}
       ></span>
       <span class="truncate">
-        {plan.name} · {activeGoalCost > 0
-          ? 'Goal status'
-          : 'Projected by event end'}
+        {plan.name} · press for details
       </span>
     </span>
     <span

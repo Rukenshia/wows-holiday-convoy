@@ -6,11 +6,13 @@
   let {
     offer,
     selected,
+    selectionOrder = null,
     onToggle,
     scheduled = null
   }: {
     offer: ShipShopOffer;
     selected: boolean;
+    selectionOrder?: number | null;
     onToggle: () => void;
     scheduled?: ScheduledPurchase | null;
   } = $props();
@@ -29,19 +31,25 @@
   <span
     class="flex h-24 items-center justify-center overflow-hidden bg-slate-950/40 sm:h-28"
   >
-    <img
-      src={offer.image}
-      alt=""
-      class="h-full w-full object-contain p-1"
-      loading="lazy"
-    />
+    {#if offer.image !== null}
+      <img
+        src={offer.image}
+        alt=""
+        class="h-full w-full object-contain p-1"
+        loading="lazy"
+      />
+    {:else}
+      <span class="heading text-center text-2xl font-bold text-cyan-50/55">
+        TBA
+      </span>
+    {/if}
   </span>
 
   <span class="flex min-w-0 flex-col">
     <span
       class="heading flex items-center justify-between gap-2 text-xs font-semibold uppercase text-cyan-100/65"
     >
-      <span>Tier {offer.tier} {offer.type}</span>
+      <span class="min-w-0 truncate">Tier {offer.tier} · {offer.type}</span>
       <span
         class={`shrink-0 border px-2 py-0.5 text-[0.65rem] ${
           selected
@@ -49,11 +57,18 @@
             : 'border-white/15 text-cyan-50/55'
         }`}
       >
-        {selected ? 'Selected' : 'Buy'}
+        {#if selected}
+          Selected{selectionOrder === null ? '' : ` (${selectionOrder})`}
+        {:else}
+          Buy
+        {/if}
       </span>
     </span>
     <span class="mt-1 truncate text-lg font-bold text-white">
       {offer.name}
+    </span>
+    <span class="mt-1 text-xs font-semibold uppercase text-cyan-50/50">
+      {offer.nation} · {offer.rarity}
     </span>
     <span class="mt-auto flex flex-col items-start gap-1">
       <span class="text-sm font-semibold text-cyan-100">

@@ -37,9 +37,9 @@ describe('sharing a plan', () => {
     };
     const decoded = decodeSharedPlan(base64UrlEncode(JSON.stringify(payload)));
 
-    expect(decoded?.inputs.ownedCoal).toBe(0);
-    expect(decoded?.inputs.ownedSteel).toBe(0);
-    expect(decoded?.inputs.ownedResearchPoints).toBe(0);
+    expect(decoded?.inputs.ownedCoal).toBeNull();
+    expect(decoded?.inputs.ownedSteel).toBeNull();
+    expect(decoded?.inputs.ownedResearchPoints).toBeNull();
   });
 
   it('clamps tampered out-of-range values on decode', () => {

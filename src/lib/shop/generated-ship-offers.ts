@@ -3,27 +3,147 @@
 export interface ShipShopOffer {
   id: number;
   name: string;
+  nation: string;
   tier: number;
   type: string;
-  image: string;
+  rarity: 'Rare' | 'Epic' | 'Legendary';
+  image: string | null;
   tokenCost: number;
+  availableUpdate: string;
+  releaseDate?: string;
 }
 
 export const shipShopOffers = [
   {
-    "id": 3248404240,
-    "name": "Statenland",
-    "tier": 8,
-    "type": "Cruiser",
-    "image": "https://wows-gloss-icons.wgcdn.co/icons/vehicle/medium/PHSC998_efab7e4f57d7e42d538ce7d63404e290da637f096824e6ba8828d648e4ae7a48.png",
-    "tokenCost": 12000
+    id: 1507001,
+    name: "Bismarck '41",
+    nation: 'GER',
+    tier: 8,
+    type: 'Battleship',
+    rarity: 'Rare',
+    image:
+      'https://wows-gloss-icons.wgcdn.co/icons/vehicle/medium/PGSB708_cb9df1dcf6ff5dd3c9b5bb89bc22f80f792f14600b0fed74b00e251004498986.png',
+    tokenCost: 60000,
+    availableUpdate: '15.7'
   },
   {
-    "id": 3256759600,
-    "name": "Södermanland",
-    "tier": 10,
-    "type": "Destroyer",
-    "image": "https://wows-gloss-icons.wgcdn.co/icons/vehicle/medium/PWSD990_fb063a0b67bd1b296291c4a2d40311e65b93a4d69eeb62ad087668e32855d143.png",
-    "tokenCost": 18000
+    id: 1507002,
+    name: 'Yimeng',
+    nation: 'CN',
+    tier: 9,
+    type: 'Battleship',
+    rarity: 'Rare',
+    image:
+      'https://wows-gloss-icons.wgcdn.co/icons/vehicle/medium/PZSB719_35da37aa3c37bc1eda9c24703857e988329b12e893748bdbe61a52fd84edc34a.png',
+    tokenCost: 84000,
+    availableUpdate: '15.7'
+  },
+  {
+    id: 1507003,
+    name: 'Messina',
+    nation: 'ITA',
+    tier: 9,
+    type: 'Cruiser',
+    rarity: 'Rare',
+    image:
+      'https://wows-gloss-icons.wgcdn.co/icons/vehicle/medium/PISC729_dc016825d190a4a795fe9527686eb6ac3fdd1878ac8d06dd492ba958c9be5283.png',
+    tokenCost: 84000,
+    availableUpdate: '15.7'
+  },
+  {
+    id: 1507004,
+    name: 'Independencia',
+    nation: 'PAM',
+    tier: 10,
+    type: 'Aircraft Carrier',
+    rarity: 'Rare',
+    image:
+      'https://wows-gloss-icons.wgcdn.co/icons/vehicle/medium/PVSA710_dd616b01620babf5ea5eec5d6c0b9dce58695cb37a6bb0880f692b896ed969de.png',
+    tokenCost: 140000,
+    availableUpdate: '15.7'
+  },
+  {
+    id: 1507005,
+    name: 'Prins van Oranje',
+    nation: 'NED',
+    tier: 10,
+    type: 'Cruiser',
+    rarity: 'Rare',
+    image:
+      'https://wows-gloss-icons.wgcdn.co/icons/vehicle/medium/PHSC710_7031f3a8955ebd823ad1f812655c40449088020adee80a97a6ec7d30ab4a4a7e.png',
+    tokenCost: 140000,
+    availableUpdate: '15.7'
+  },
+  {
+    id: 1507006,
+    name: 'Georg Hoffmann',
+    nation: 'GER',
+    tier: 10,
+    type: 'Destroyer',
+    rarity: 'Rare',
+    image:
+      'https://wows-gloss-icons.wgcdn.co/icons/vehicle/medium/PGSD710_b38f2e37af2172c8ef42e62305489f9bdc0001a1cabb4e98d61a773f0ff86b1f.png',
+    tokenCost: 140000,
+    availableUpdate: '15.7'
+  },
+  {
+    id: 1507007,
+    name: 'Kitakami',
+    nation: 'JAP',
+    tier: 10,
+    type: 'Cruiser',
+    rarity: 'Legendary',
+    image:
+      'https://wows-gloss-icons.wgcdn.co/icons/vehicle/medium/PJSC610_8fcf0ba7c8a4dafcb133bebfd34831038555541f506d10b36c13ca76ff875595.png',
+    tokenCost: 540000,
+    availableUpdate: '15.7'
+  },
+  {
+    id: 1511001,
+    name: 'Unannounced ship 1',
+    nation: 'TBA',
+    tier: 10,
+    type: 'TBA',
+    rarity: 'Epic',
+    image: null,
+    tokenCost: 400000,
+    availableUpdate: '15.11',
+    releaseDate: '2026-12-12'
+  },
+  {
+    id: 1511002,
+    name: 'Unannounced ship 2',
+    nation: 'TBA',
+    tier: 10,
+    type: 'TBA',
+    rarity: 'Rare',
+    image: null,
+    tokenCost: 140000,
+    availableUpdate: '15.11',
+    releaseDate: '2026-12-12'
+  },
+  {
+    id: 1511003,
+    name: 'Unannounced ship 3',
+    nation: 'TBA',
+    tier: 10,
+    type: 'TBA',
+    rarity: 'Rare',
+    image: null,
+    tokenCost: 140000,
+    availableUpdate: '15.11',
+    releaseDate: '2026-12-12'
+  },
+  {
+    id: 1511004,
+    name: 'Unannounced ship 4',
+    nation: 'TBA',
+    tier: 10,
+    type: 'TBA',
+    rarity: 'Rare',
+    image: null,
+    tokenCost: 140000,
+    availableUpdate: '15.11',
+    releaseDate: '2026-12-12'
   }
 ] satisfies ShipShopOffer[];

@@ -1,8 +1,12 @@
 import { writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { format, resolveConfig } from 'prettier';
 import { WARGAMING_APPLICATION_ID } from '../src/lib/wargaming/battles.ts';
-import { configuredShipOffers } from '../src/lib/shop/ship-offers.ts';
+import {
+  configuredShipOffers,
+  type ConfiguredShipOffer
+} from '../src/lib/shop/ship-offers.ts';
 
 interface WargamingShipImages {
   small?: unknown;
@@ -11,10 +15,6 @@ interface WargamingShipImages {
 }
 
 interface WargamingShipPayload {
-  ship_id?: unknown;
-  name?: unknown;
-  tier?: unknown;
-  type?: unknown;
   images?: WargamingShipImages;
 }
 
@@ -27,10 +27,14 @@ interface WargamingShipsResponse {
 interface GeneratedShipOffer {
   id: number;
   name: string;
+  nation: string;
   tier: number;
   type: string;
-  image: string;
+  rarity: ConfiguredShipOffer['rarity'];
+  image: string | null;
   tokenCost: number;
+  availableUpdate: string;
+  releaseDate?: string;
 }
 
 const outputPath = resolve(
@@ -38,33 +42,29 @@ const outputPath = resolve(
   '../src/lib/shop/generated-ship-offers.ts'
 );
 
-const fields = [
-  'ship_id',
-  'name',
-  'tier',
-  'type',
-  'images.small',
-  'images.medium',
-  'images.large'
-];
+const fields = ['images.small', 'images.medium', 'images.large'];
 
 async function main(): Promise<void> {
-  const shipIds = configuredShipOffers.map((offer) => offer.shipId);
-  if (shipIds.length === 0) {
-    await writeGeneratedFile([]);
-    return;
-  }
-
-  const payload = await fetchShips(shipIds);
+  const shipIds = configuredShipOffers.flatMap((offer) =>
+    offer.shipId === undefined ? [] : [offer.shipId]
+  );
+  const payload = shipIds.length === 0 ? {} : await fetchShips(shipIds);
   const generatedOffers = configuredShipOffers.map((offer) => {
-    const ship = getShipPayload(payload, offer.shipId);
+    const ship =
+      offer.shipId === undefined ? null : getShipPayload(payload, offer.shipId);
     return {
-      id: offer.shipId,
-      name: readString(ship.name, `${offer.shipId}.name`),
-      tier: readNumber(ship.tier, `${offer.shipId}.tier`),
-      type: readString(ship.type, `${offer.shipId}.type`),
-      image: readImage(ship.images, offer.shipId),
-      tokenCost: offer.tokenCost
+      id: offer.id,
+      name: offer.name,
+      nation: offer.nation,
+      tier: offer.tier,
+      type: offer.type,
+      rarity: offer.rarity,
+      image:
+        offer.image ??
+        (ship === null ? null : readImage(ship.images, offer.shipId)),
+      tokenCost: offer.tokenCost,
+      availableUpdate: offer.availableUpdate,
+      releaseDate: offer.releaseDate
     };
   });
 
@@ -116,20 +116,6 @@ function getShipPayload(
   return ship;
 }
 
-function readString(value: unknown, label: string): string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new Error(`Wargaming ship field ${label} is missing or invalid.`);
-  }
-  return value;
-}
-
-function readNumber(value: unknown, label: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new Error(`Wargaming ship field ${label} is missing or invalid.`);
-  }
-  return value;
-}
-
 function readImage(images: unknown, shipId: number): string {
   if (!isRecord(images)) {
     throw new Error(`Wargaming ship ${shipId} has no images object.`);
@@ -150,16 +136,24 @@ async function writeGeneratedFile(
 export interface ShipShopOffer {
   id: number;
   name: string;
+  nation: string;
   tier: number;
   type: string;
-  image: string;
+  rarity: 'Rare' | 'Epic' | 'Legendary';
+  image: string | null;
   tokenCost: number;
+  availableUpdate: string;
+  releaseDate?: string;
 }
 
 export const shipShopOffers = ${JSON.stringify(offers, null, 2)} satisfies ShipShopOffer[];
 `;
 
-  await writeFile(outputPath, source);
+  const prettierConfig = (await resolveConfig(outputPath)) ?? {};
+  await writeFile(
+    outputPath,
+    await format(source, { ...prettierConfig, filepath: outputPath })
+  );
   console.log(`Synced ${offers.length} ship offers to ${outputPath}`);
 }
 

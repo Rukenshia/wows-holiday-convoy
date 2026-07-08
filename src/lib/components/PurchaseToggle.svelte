@@ -12,7 +12,6 @@
     help,
     tokenCost,
     max,
-    step = 1,
     value = $bindable(0),
     schedule = []
   }: {
@@ -24,7 +23,6 @@
     help: string;
     tokenCost: number;
     max?: number;
-    step?: number;
     value: number;
     schedule?: ScheduledPurchase[];
   } = $props();
@@ -87,15 +85,7 @@
     >
       Amount
     </span>
-    <CurrencyInput
-      {id}
-      label={inputLabel}
-      bind:value
-      min={0}
-      {step}
-      {max}
-      hideLabel
-    />
+    <CurrencyInput {id} label={inputLabel} bind:value min={0} {max} hideLabel />
   </div>
 
   <div>

@@ -1,5 +1,10 @@
 version: '3'
 
+vars:
+  DEPLOY_BUCKET: in.fkn.space
+  DEPLOY_PREFIX: wows-holiday-convoy
+  DEPLOY_CLOUDFRONT_DISTRIBUTION_ID: E20BIVYUH54JBQ
+
 tasks:
   dev:
     cmds:
@@ -39,13 +44,10 @@ tasks:
       - pnpm run build
 
   deploy:
-    deps:
-      - build
-    preconditions:
-      - sh: test -n "$HOLIDAY_CONVOY_BUCKET"
-        msg: Set HOLIDAY_CONVOY_BUCKET before deploying.
-      - sh: test -n "$HOLIDAY_CONVOY_CLOUDFRONT_DISTRIBUTION_ID"
-        msg: Set HOLIDAY_CONVOY_CLOUDFRONT_DISTRIBUTION_ID before deploying.
+    desc: Build and deploy the static frontend to S3 + CloudFront.
+    env:
+      AWS_PROFILE: chrstphrsn
     cmds:
-      - aws s3 sync --delete build/ "s3://$HOLIDAY_CONVOY_BUCKET"
-      - aws cloudfront create-invalidation --distribution-id "$HOLIDAY_CONVOY_CLOUDFRONT_DISTRIBUTION_ID" --paths "/*"
+      - pnpm run build
+      - aws s3 sync --delete build/ "s3://{{.DEPLOY_BUCKET}}/{{.DEPLOY_PREFIX}}/"
+      - aws cloudfront create-invalidation --distribution-id "{{.DEPLOY_CLOUDFRONT_DISTRIBUTION_ID}}" --paths "/*"

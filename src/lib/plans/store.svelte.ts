@@ -92,6 +92,11 @@ export class PlanStore {
     }
   }
 
+  clear(): void {
+    this.plans = [createPlan('Plan 1', 0, defaultPlanInputs())];
+    this.activeId = this.plans[0].id;
+  }
+
   load(): void {
     if (!browser) {
       return;

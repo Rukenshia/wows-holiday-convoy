@@ -20,10 +20,10 @@ pnpm run build
 
 ## Deployment
 
-The static build is emitted to `build/` and can be deployed to S3 + CloudFront:
+The deploy task builds the static frontend for `convoy.in.fkn.space`, syncs `build/`
+to the storage prefix `s3://in.fkn.space/wows-holiday-convoy/`, and invalidates
+CloudFront distribution `E20BIVYUH54JBQ`:
 
 ```bash
-HOLIDAY_CONVOY_BUCKET=example-bucket \
-HOLIDAY_CONVOY_CLOUDFRONT_DISTRIBUTION_ID=EXAMPLE \
 task deploy
 ```
