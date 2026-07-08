@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { slide } from 'svelte/transition';
   import coalIcon from '$lib/assets/coal.svg';
   import steelIcon from '$lib/assets/steel.svg';
@@ -10,6 +10,7 @@
   import EventCountdown from '$lib/components/EventCountdown.svelte';
   import ImportPlanModal from '$lib/components/ImportPlanModal.svelte';
   import PlanDock from '$lib/components/PlanDock.svelte';
+  import PlanStatusBar from '$lib/components/PlanStatusBar.svelte';
   import PurchaseToggle from '$lib/components/PurchaseToggle.svelte';
   import ResourceToggle from '$lib/components/ResourceToggle.svelte';
   import ShareLinkModal from '$lib/components/ShareLinkModal.svelte';
@@ -73,6 +74,10 @@
   let sharedPlanPreview = $state<{ name: string; inputs: PlanInputs } | null>(
     null
   );
+  let dockElement = $state<HTMLElement | undefined>(undefined);
+  let dockTopSentinel = $state<HTMLElement | undefined>(undefined);
+  let shipGroupOpen = $state<Record<string, boolean>>({});
+  let otherSectionOpen = $state(false);
 
   let plan = $derived(planStore.active);
   let projection = $derived(projectHolidayConvoy(toProjectionInput(plan)));
@@ -87,15 +92,58 @@
       : 0
   );
   let canConvertAll = $derived(
-    (plan.ownedCoal ?? 0) > 0 ||
-      (plan.ownedSteel ?? 0) > 0 ||
-      (plan.ownedResearchPoints ?? 0) > 0
+    (plan.ownedCoal !== null &&
+      shortcutValue(
+        plan.ownedCoal,
+        'max',
+        holidayConvoyEvent.resourceConversions.coal
+      ) > 0) ||
+      (plan.ownedSteel !== null &&
+        shortcutValue(
+          plan.ownedSteel,
+          'max',
+          holidayConvoyEvent.resourceConversions.steel
+        ) > 0) ||
+      (plan.ownedResearchPoints !== null &&
+        shortcutValue(
+          plan.ownedResearchPoints,
+          'max',
+          holidayConvoyEvent.resourceConversions.researchPoints
+        ) > 0)
   );
   let doubloonPackSchedule = $derived(
     projection.purchaseSchedule.purchases.filter(
       (purchase) => purchase.kind === 'doubloonPack'
     )
   );
+  let selectedShipOffers = $derived(
+    plan.selectedShipIds.flatMap((id) => {
+      const offer = shipShopOffers.find((candidate) => candidate.id === id);
+      return offer === undefined ? [] : [offer];
+    })
+  );
+
+  // Re-initialize which step-1 groups start open whenever the active plan
+  // changes, without collapsing groups the user opened while browsing.
+  $effect(() => {
+    void planStore.activeId;
+    untrack(() => {
+      const selected = planStore.active.selectedShipIds;
+      const open: Record<string, boolean> = {};
+      shipOfferGroups.forEach((group, index) => {
+        open[group.availableUpdate] =
+          index === 0 ||
+          group.offers.some((offer) => selected.includes(offer.id));
+      });
+      shipGroupOpen = open;
+      otherSectionOpen = planStore.active.doubloonPacks > 0;
+    });
+  });
+
+  function selectedCountInGroup(offers: ShipShopOffer[]): number {
+    return offers.filter((offer) => plan.selectedShipIds.includes(offer.id))
+      .length;
+  }
 
   function groupShipOffersByUpdate(
     offers: readonly ShipShopOffer[]
@@ -387,6 +435,22 @@
   </span>
 {/snippet}
 
+{#snippet groupChevron()}
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 20 20"
+    fill="currentColor"
+    class="h-3.5 w-3.5 text-cyan-50/60 transition-transform group-open:rotate-180"
+    aria-hidden="true"
+  >
+    <path
+      fill-rule="evenodd"
+      d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z"
+      clip-rule="evenodd"
+    />
+  </svg>
+{/snippet}
+
 <div class="space-y-6">
   <EventCountdown />
 
@@ -404,15 +468,49 @@
           </Title>
         </div>
 
+        {#if selectedShipOffers.length > 0}
+          <div class="mt-4 flex flex-wrap gap-2">
+            {#each selectedShipOffers as offer (offer.id)}
+              <span
+                class="flex items-center gap-2 border border-cyan-200/40 bg-cyan-200/10 px-2.5 py-1.5 text-xs font-semibold text-cyan-50"
+              >
+                {offer.name}
+                <span class="text-cyan-50/55">
+                  {formatNumber(offer.tokenCost)}
+                </span>
+                <button
+                  type="button"
+                  class="text-cyan-50/50 transition hover:text-cyan-50"
+                  onclick={() => toggleShipPurchase(offer.id)}
+                  aria-label={`Remove ${offer.name}`}
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    class="h-3 w-3"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
+                    />
+                  </svg>
+                </button>
+              </span>
+            {/each}
+          </div>
+        {/if}
+
         {#if shipOfferGroups.length > 0}
           <div class="mt-5 space-y-5">
             {#each shipOfferGroups as group (group.availableUpdate)}
-              <section
-                class="space-y-3"
-                aria-labelledby={shipUpdateHeadingId(group.availableUpdate)}
+              {@const selectedInGroup = selectedCountInGroup(group.offers)}
+              <details
+                class="group space-y-3"
+                bind:open={shipGroupOpen[group.availableUpdate]}
               >
-                <div
-                  class="grid grid-cols-[minmax(1rem,1fr)_auto_minmax(1rem,1fr)] items-center gap-3"
+                <summary
+                  class="grid cursor-pointer list-none grid-cols-[minmax(1rem,1fr)_auto_minmax(1rem,1fr)] items-center gap-3 [&::-webkit-details-marker]:hidden"
                 >
                   <hr class="border-0 border-t border-cyan-100/20" />
                   <h3
@@ -428,9 +526,15 @@
                       {group.offers.length}
                       {group.offers.length === 1 ? 'ship' : 'ships'}
                     </span>
+                    {#if selectedInGroup > 0}
+                      <span class="text-cyan-200/90 group-open:hidden">
+                        {selectedInGroup} selected
+                      </span>
+                    {/if}
+                    {@render groupChevron()}
                   </h3>
                   <hr class="border-0 border-t border-cyan-100/20" />
-                </div>
+                </summary>
 
                 <div class="grid grid-cols-1 gap-3 xl:grid-cols-2">
                   {#each group.offers as offer (offer.id)}
@@ -444,50 +548,57 @@
                     />
                   {/each}
                 </div>
-              </section>
+              </details>
             {/each}
           </div>
         {/if}
 
-        <div
-          class="mt-5 grid grid-cols-[minmax(1rem,1fr)_auto_minmax(1rem,1fr)] items-center gap-3"
-        >
-          <hr class="border-0 border-t border-cyan-100/20" />
-          <h3
-            class="heading flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs font-semibold uppercase text-cyan-100/70"
+        <details class="group mt-5" bind:open={otherSectionOpen}>
+          <summary
+            class="grid cursor-pointer list-none grid-cols-[minmax(1rem,1fr)_auto_minmax(1rem,1fr)] items-center gap-3 [&::-webkit-details-marker]:hidden"
           >
-            <span
-              class="border border-cyan-100/20 bg-cyan-200/10 px-2 py-1 text-cyan-50"
+            <hr class="border-0 border-t border-cyan-100/20" />
+            <h3
+              class="heading flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs font-semibold uppercase text-cyan-100/70"
             >
-              Other
-            </span>
-            <span class="text-cyan-50/45"> 1 item </span>
-          </h3>
-          <hr class="border-0 border-t border-cyan-100/20" />
-        </div>
+              <span
+                class="border border-cyan-100/20 bg-cyan-200/10 px-2 py-1 text-cyan-50"
+              >
+                Other
+              </span>
+              <span class="text-cyan-50/45"> 1 item </span>
+              {#if plan.doubloonPacks > 0}
+                <span class="text-cyan-200/90 group-open:hidden">
+                  {plan.doubloonPacks} selected
+                </span>
+              {/if}
+              {@render groupChevron()}
+            </h3>
+            <hr class="border-0 border-t border-cyan-100/20" />
+          </summary>
 
-        <div class="mt-3 overflow-hidden border border-white/15">
-          <div
-            class="heading hidden grid-cols-[minmax(11rem,1.1fr)_minmax(9rem,0.8fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)] gap-4 border-b border-white/15 bg-white/[0.04] px-5 py-3 text-xs font-semibold uppercase text-cyan-100/65 sm:grid"
-          >
-            <span>Item</span>
-            <span>Cost</span>
-            <span>Amount</span>
-            <span>Tokens</span>
+          <div class="mt-3 overflow-hidden border border-white/15">
+            <div
+              class="heading hidden grid-cols-[minmax(13rem,1.2fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)] gap-4 border-b border-white/15 bg-white/[0.04] px-5 py-3 text-xs font-semibold uppercase text-cyan-100/65 sm:grid"
+            >
+              <span>Item</span>
+              <span>Amount</span>
+              <span>Tokens</span>
+            </div>
+            <PurchaseToggle
+              id="doubloon-packs"
+              icon={dubloonIcon}
+              label="Doubloon pack"
+              unit="pack"
+              inputLabel="Doubloon packs"
+              help={`Up to ${holidayConvoyEvent.doubloonPackLimit} can be bought at any time.`}
+              tokenCost={holidayConvoyEvent.doubloonPackTokenCost}
+              max={holidayConvoyEvent.doubloonPackLimit}
+              schedule={doubloonPackSchedule}
+              bind:value={plan.doubloonPacks}
+            />
           </div>
-          <PurchaseToggle
-            id="doubloon-packs"
-            icon={dubloonIcon}
-            label="Doubloon pack"
-            unit="pack"
-            inputLabel="Doubloon packs"
-            help={`A maximum of ${holidayConvoyEvent.doubloonPacks.length} can be purchased.`}
-            tokenCost={holidayConvoyEvent.doubloonPackTokenCost}
-            max={holidayConvoyEvent.doubloonPacks.length}
-            schedule={doubloonPackSchedule}
-            bind:value={plan.doubloonPacks}
-          />
-        </div>
+        </details>
 
         <div
           class="mt-4 flex items-center justify-end border-t border-white/15 pt-4 text-sm text-cyan-50/70"
@@ -765,15 +876,40 @@
 
     <!-- Plans dock -->
     <aside
-      class="hidden lg:sticky lg:top-6 lg:block lg:self-start"
+      bind:this={dockElement}
+      class="hidden lg:visible lg:top-6 lg:block lg:self-start"
     >
+      <!-- Watched by PlanStatusBar: the bar appears once the dock's goal
+           tracker (its top edge) scrolls out of view. -->
+      <div bind:this={dockTopSentinel} class="h-px" aria-hidden="true"></div>
       <PlanDock />
+
+      <a
+        href="https://buymeacoffee.com/rukenshia"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="w-full heading mt-4 inline-flex items-center gap-2 border border-amber-200/35 bg-amber-200/10 px-3 py-1.5 text-xs font-semibold uppercase text-amber-100/90 transition hover:border-amber-200/60 hover:bg-amber-200/20 hover:text-amber-50"
+      >
+        <span aria-hidden="true">☕</span>
+        Enjoying this? Buy me a coffee
+      </a>
     </aside>
   </div>
 
   <!-- Spacer so the mobile dock bar never covers content -->
   <div class="h-20 lg:hidden" aria-hidden="true"></div>
 </div>
+
+<!-- Desktop plan status bar -->
+<PlanStatusBar
+  dock={dockElement}
+  watch={dockTopSentinel}
+  {plan}
+  goalCost={activeGoalCost}
+  grossTokens={projection.grossTokens}
+  gap={activeGoalGap}
+  covered={activeGoalCovered}
+/>
 
 <!-- Mobile dock bar -->
 <button

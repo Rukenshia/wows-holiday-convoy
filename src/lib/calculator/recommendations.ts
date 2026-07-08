@@ -9,6 +9,7 @@ import {
   clampWholeNumber,
   getDefaultAvailableDays,
   projectHolidayConvoy,
+  snapResourceConversionAmount,
   type ProjectionResult,
   type ScheduledPurchase
 } from './tokens';
@@ -70,7 +71,7 @@ export function goalCost(plan: PlanInputs): number {
   const packCount = clampWholeNumber(
     plan.doubloonPacks,
     0,
-    holidayConvoyEvent.doubloonPacks.length
+    holidayConvoyEvent.doubloonPackLimit
   );
 
   return (
@@ -350,10 +351,7 @@ function ownedResourceContribution(
     return null;
   }
 
-  const maximumAmount = Math.min(
-    ownedAmount,
-    conversion.maximumResourceAmount ?? Number.MAX_SAFE_INTEGER
-  );
+  const maximumAmount = snapResourceConversionAmount(ownedAmount, conversion);
 
   if (maximumAmount <= currentAmount) {
     return null;
@@ -393,15 +391,17 @@ function resourceAmountForTokens(
     return 0;
   }
 
-  const bundles = Math.ceil(tokens / conversion.tokens);
-  const amount = Math.max(
+  const blockTokens = calculateResourceTokens(
     conversion.minimumResourceAmount,
-    bundles * conversion.resourceAmount
+    conversion
   );
+  if (blockTokens <= 0) {
+    return 0;
+  }
 
-  return Math.min(
-    amount,
-    conversion.maximumResourceAmount ?? Number.MAX_SAFE_INTEGER
+  return snapResourceConversionAmount(
+    Math.ceil(tokens / blockTokens) * conversion.minimumResourceAmount,
+    conversion
   );
 }
 

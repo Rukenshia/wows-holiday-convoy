@@ -9,6 +9,7 @@ import {
   projectHolidayConvoy,
   projectTokenTimeline,
   schedulePurchases,
+  snapResourceConversionAmount,
   type ProjectionInput
 } from './tokens';
 import { shipShopOffers } from '$lib/shop/generated-ship-offers';
@@ -69,6 +70,57 @@ describe('resource conversion', () => {
         holidayConvoyEvent.resourceConversions.researchPoints
       )
     ).toBe(1500);
+  });
+
+  it('only counts full minimum conversion blocks', () => {
+    expect(
+      calculateResourceTokens(5010, holidayConvoyEvent.resourceConversions.coal)
+    ).toBe(1500);
+    expect(
+      calculateResourceTokens(9999, holidayConvoyEvent.resourceConversions.coal)
+    ).toBe(1500);
+    expect(
+      calculateResourceTokens(
+        10000,
+        holidayConvoyEvent.resourceConversions.coal
+      )
+    ).toBe(3000);
+    expect(
+      calculateResourceTokens(999, holidayConvoyEvent.resourceConversions.steel)
+    ).toBe(1500);
+    expect(
+      calculateResourceTokens(
+        1999,
+        holidayConvoyEvent.resourceConversions.researchPoints
+      )
+    ).toBe(1500);
+  });
+
+  it('snaps conversion amounts to valid blocks', () => {
+    expect(
+      snapResourceConversionAmount(
+        12345,
+        holidayConvoyEvent.resourceConversions.coal
+      )
+    ).toBe(10000);
+    expect(
+      snapResourceConversionAmount(
+        4999,
+        holidayConvoyEvent.resourceConversions.coal
+      )
+    ).toBe(0);
+    expect(
+      snapResourceConversionAmount(
+        1234,
+        holidayConvoyEvent.resourceConversions.steel
+      )
+    ).toBe(1000);
+    expect(
+      snapResourceConversionAmount(
+        900000,
+        holidayConvoyEvent.resourceConversions.coal
+      )
+    ).toBe(650000);
   });
 
   it('caps coal at 650,000 resource for 195,000 tokens', () => {
@@ -237,6 +289,36 @@ describe('purchase scheduling', () => {
       balanceAfter: 600
     });
     expect(schedule.spentTokens).toBe(firstShipOffer.tokenCost + 9000);
+  });
+
+  it('treats doubloon packs as always-available purchases, not update-gated offers', () => {
+    const schedule = schedulePurchases({
+      battlesPerDay: 5,
+      paceMode: 'total',
+      totalDays: 20,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPacks: 2,
+      now: beforeEvent
+    });
+
+    expect(
+      schedule.purchases.map(({ name, releaseDate }) => ({ name, releaseDate }))
+    ).toEqual([
+      { name: 'Doubloon pack 1', releaseDate: undefined },
+      { name: 'Doubloon pack 2', releaseDate: undefined }
+    ]);
+    expect(schedule.purchases[0]).toMatchObject({
+      affordable: true,
+      elapsedDays: 8,
+      dateIso: '2026-08-19'
+    });
+    expect(schedule.purchases[1]).toMatchObject({
+      affordable: true,
+      elapsedDays: 15,
+      dateIso: '2026-08-26'
+    });
   });
 
   it('schedules selected ships in selection order instead of shop order', () => {

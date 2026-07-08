@@ -14,7 +14,8 @@
     hint,
     hideLabel = false,
     nullable = false,
-    placeholder
+    placeholder,
+    normalizeOnBlur
   }: {
     id: string;
     label: string;
@@ -28,6 +29,7 @@
     hideLabel?: boolean;
     nullable?: boolean;
     placeholder?: string;
+    normalizeOnBlur?: (value: number) => number;
   } = $props();
 
   let focused = $state(false);
@@ -61,25 +63,58 @@
     display = value === null ? '' : String(value);
   }
 
+  function handleBeforeInput(event: InputEvent): void {
+    if (typeof max !== 'number' || event.data === null) {
+      return;
+    }
+
+    const input = event.currentTarget as HTMLInputElement;
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    const nextText = `${input.value.slice(0, start)}${event.data}${input.value.slice(end)}`;
+    const nextDigits = nextText.replace(/\D/g, '');
+
+    if (nextDigits !== '' && Number(nextDigits) > max) {
+      event.preventDefault();
+      setInputValue(input, String(max));
+      value = max;
+    }
+  }
+
   function handleInput(event: Event): void {
-    const digits = (event.currentTarget as HTMLInputElement).value.replace(
-      /\D/g,
-      ''
-    );
-    display = digits;
-    value = digits === '' && nullable ? null : Number(digits || 0);
+    const input = event.currentTarget as HTMLInputElement;
+    const digits = input.value.replace(/\D/g, '');
+
+    if (digits === '') {
+      setInputValue(input, '');
+      value = nullable ? null : 0;
+      return;
+    }
+
+    const next = clamp(Number(digits));
+    setInputValue(input, String(next));
+    value = next;
+  }
+
+  function setInputValue(input: HTMLInputElement, nextDisplay: string): void {
+    display = nextDisplay;
+    input.value = nextDisplay;
   }
 
   function handleBlur(): void {
     focused = false;
     if (value === null) {
       if (!nullable) {
-        value = clamp(0);
+        value = normalize(clamp(0));
       }
     } else {
-      value = clamp(value);
+      value = normalize(clamp(value));
     }
     display = formatValue(value);
+  }
+
+  function normalize(next: number): number {
+    return normalizeOnBlur ? clamp(normalizeOnBlur(next)) : next;
   }
 </script>
 
@@ -99,6 +134,7 @@
     value={display}
     {placeholder}
     onfocus={handleFocus}
+    onbeforeinput={handleBeforeInput}
     oninput={handleInput}
     onblur={handleBlur}
     class="w-full min-w-0 border border-white/20 bg-slate-950/45 px-3 py-3 text-center text-lg font-semibold tabular-nums text-white outline-none transition placeholder:text-sm placeholder:font-normal placeholder:normal-case placeholder:text-cyan-50/35 focus:border-cyan-200/80 focus:bg-slate-950/65"

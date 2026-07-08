@@ -23,14 +23,27 @@ const nums = d.match(/-?\d+(\.\d+)?/g).map(Number);
 let segs = [];
 let cur = [nums[0], nums[1]];
 for (let i = 2; i < nums.length; i += 6) {
-  segs.push([cur, [nums[i], nums[i + 1]], [nums[i + 2], nums[i + 3]], [nums[i + 4], nums[i + 5]]]);
+  segs.push([
+    cur,
+    [nums[i], nums[i + 1]],
+    [nums[i + 2], nums[i + 3]],
+    [nums[i + 4], nums[i + 5]]
+  ]);
   cur = [nums[i + 4], nums[i + 5]];
 }
 
 function bez(p, t) {
   const u = 1 - t;
-  const x = u * u * u * p[0][0] + 3 * u * u * t * p[1][0] + 3 * u * t * t * p[2][0] + t * t * t * p[3][0];
-  const y = u * u * u * p[0][1] + 3 * u * u * t * p[1][1] + 3 * u * t * t * p[2][1] + t * t * t * p[3][1];
+  const x =
+    u * u * u * p[0][0] +
+    3 * u * u * t * p[1][0] +
+    3 * u * t * t * p[2][0] +
+    t * t * t * p[3][0];
+  const y =
+    u * u * u * p[0][1] +
+    3 * u * u * t * p[1][1] +
+    3 * u * t * t * p[2][1] +
+    t * t * t * p[3][1];
   return [x, y];
 }
 
@@ -50,10 +63,12 @@ const total = len;
 
 function at(frac) {
   const target = frac * total;
-  let lo = 0, hi = samples.length - 1;
+  let lo = 0,
+    hi = samples.length - 1;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (samples[mid].len < target) lo = mid + 1; else hi = mid;
+    if (samples[mid].len < target) lo = mid + 1;
+    else hi = mid;
   }
   const a = samples[Math.max(0, lo - 2)].pt;
   const b = samples[Math.min(samples.length - 1, lo + 2)].pt;
@@ -63,13 +78,14 @@ function at(frac) {
 }
 
 // --- icons as data URIs ---
-const icon = (f) => `data:image/png;base64,${readFileSync(DIR + f).toString('base64')}`;
+const icon = (f) =>
+  `data:image/png;base64,${readFileSync(DIR + f).toString('base64')}`;
 const icons = {
   destroyer: icon('destroyer.png'),
   cruiser: icon('cruiser.png'),
   battleship: icon('battleship.png'),
   carrier: icon('carrier.png'),
-  submarine: icon('submarine.png'),
+  submarine: icon('submarine.png')
 };
 
 // convoy line-up, rear (frac small) to lead (frac big)
@@ -82,7 +98,7 @@ const ships = [
   { type: 'cruiser', frac: 0.645 },
   { type: 'battleship', frac: 0.75 },
   { type: 'destroyer', frac: 0.86 },
-  { type: 'destroyer', frac: 0.97 }, // lead ship, very lost
+  { type: 'destroyer', frac: 0.97 } // lead ship, very lost
 ];
 
 const SIZE = 58; // rendered icon size
@@ -94,7 +110,8 @@ const shipEls = ships
     const px = x + Math.cos(rad) * drift;
     const py = y + Math.sin(rad) * drift;
     // keep ships keel-down when the route doubles back on itself
-    const flip = Math.abs(((angle % 360) + 360) % 360 - 180) < 90 ? ' scale(1 -1)' : '';
+    const flip =
+      Math.abs((((angle % 360) + 360) % 360) - 180) < 90 ? ' scale(1 -1)' : '';
     return `    <g transform="translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${angle.toFixed(1)})${flip}">
       <image href="${icons[type]}" x="${-SIZE / 2}" y="${-SIZE / 2}" width="${SIZE}" height="${SIZE}"/>
     </g>`;
@@ -122,4 +139,10 @@ ${shipEls}
 `;
 
 writeFileSync(DIR + '../../src/lib/assets/convoy.svg', svg);
-console.log('total path length', total.toFixed(0), '| wrote convoy.svg,', svg.length, 'bytes');
+console.log(
+  'total path length',
+  total.toFixed(0),
+  '| wrote convoy.svg,',
+  svg.length,
+  'bytes'
+);

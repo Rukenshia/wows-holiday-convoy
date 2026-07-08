@@ -85,20 +85,20 @@ describe('conversion recommendations', () => {
     expect(recommendation?.options).toMatchObject([
       {
         resource: 'coal',
-        amount: 86000,
-        additionalAmount: 86000,
+        amount: 90000,
+        additionalAmount: 90000,
         closesGap: true
       },
       {
         resource: 'steel',
-        amount: 8600,
-        additionalAmount: 8600,
+        amount: 9000,
+        additionalAmount: 9000,
         closesGap: true
       },
       {
         resource: 'researchPoints',
-        amount: 17200,
-        additionalAmount: 17200,
+        amount: 18000,
+        additionalAmount: 18000,
         closesGap: true
       }
     ]);
@@ -164,7 +164,7 @@ describe('conversion recommendations', () => {
       remainingTokens: 0,
       setAmounts: {
         coal: 50000,
-        researchPoints: 7200,
+        researchPoints: 8000,
         steel: 0
       }
     });
@@ -197,13 +197,38 @@ describe('conversion recommendations', () => {
     expect(recommendation?.options).toMatchObject([
       {
         resource: 'steel',
-        amount: 3600,
+        amount: 4000,
         closesGap: true
       },
       {
         resource: 'researchPoints',
-        amount: 7200,
+        amount: 8000,
         closesGap: true
+      }
+    ]);
+  });
+
+  it('only uses full blocks from owned resources', () => {
+    const recommendation = recommendConversion(
+      makePlan({ ownedCoal: 12345 }),
+      25800
+    );
+
+    expect(recommendation).toMatchObject({
+      mode: 'ownedMix',
+      closesGap: false,
+      remainingTokens: 22800,
+      setAmounts: {
+        coal: 10000,
+        researchPoints: 0,
+        steel: 0
+      }
+    });
+    expect(recommendation?.mix).toMatchObject([
+      {
+        resource: 'coal',
+        amount: 10000,
+        addedTokens: 3000
       }
     ]);
   });

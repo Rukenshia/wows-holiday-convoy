@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { createGoalPulse } from './goal-pulse.svelte';
   import type { ResourceKind } from '$lib/calculator/event';
   import { formatNumber, formatShortDate } from '$lib/calculator/format';
   import {
@@ -26,6 +27,11 @@
         )
       : 0
   );
+
+  const pulse = createGoalPulse(() => ({
+    tokens: summary.projection.grossTokens,
+    goal: summary.goalCost
+  }));
 
   function applyPlayMore(recommendation: PlayMoreRecommendation): void {
     const plan = planStore.active;
@@ -130,12 +136,16 @@
         Goal tracker
       </div>
       {#if hasGoals}
-        <div class="mt-1 text-2xl font-bold text-white">
-          {formatNumber(summary.projection.grossTokens)}
-          <span class="text-base text-cyan-50/45"
-            >/ {formatNumber(summary.goalCost)}</span
+        {#key pulse.key}
+          <div
+            class={`mt-1 text-2xl font-bold text-white ${pulse.key > 0 ? 'goal-pulse' : ''}`}
           >
-        </div>
+            {formatNumber(summary.projection.grossTokens)}
+            <span class="text-base text-cyan-50/45"
+              >/ {formatNumber(summary.goalCost)}</span
+            >
+          </div>
+        {/key}
       {:else}
         <p class="mt-2 text-sm text-cyan-50/65">
           Pick what you want to buy above.
@@ -332,6 +342,30 @@
 </section>
 
 <style>
+  @keyframes goal-pulse {
+    0% {
+      color: #fff;
+      text-shadow: 0 0 14px rgba(165, 243, 252, 0.8);
+      transform: scale(1.02);
+    }
+
+    100% {
+      text-shadow: 0 0 0 rgba(165, 243, 252, 0);
+      transform: scale(1);
+    }
+  }
+
+  .goal-pulse {
+    transform-origin: left center;
+    animation: goal-pulse 0.6s ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .goal-pulse {
+      animation: none;
+    }
+  }
+
   @keyframes recommendations-soft-pulse {
     0%,
     100% {

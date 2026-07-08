@@ -42,7 +42,7 @@
       if (lastPack?.dateIso !== null && lastPack?.dateIso !== undefined) {
         return {
           status: 'ok',
-          text: `All ${formatNumber(value)} pack${value === 1 ? '' : 's'} affordable · last on ${formatShortDate(lastPack.dateIso)}`
+          text: `All pack${value === 1 ? '' : 's'} affordable by ${formatShortDate(lastPack.dateIso)}`
         };
       }
     }
@@ -55,7 +55,7 @@
 </script>
 
 <div
-  class="grid gap-4 bg-slate-950/20 px-4 py-4 transition sm:grid-cols-[minmax(11rem,1.1fr)_minmax(9rem,0.8fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)] sm:items-center sm:px-5"
+  class="grid gap-4 bg-slate-950/20 px-4 py-4 transition sm:grid-cols-[minmax(13rem,1.2fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)] sm:items-center sm:px-5"
 >
   <div class="min-w-0">
     <span
@@ -66,17 +66,14 @@
       {/if}
       {label}
     </span>
-    <span class="mt-1 block text-sm text-cyan-50/60 sm:hidden">{help}</span>
-  </div>
-
-  <div>
-    <span
-      class="heading mb-1 block text-xs font-semibold uppercase text-cyan-100/55 sm:hidden"
-    >
-      Cost
+    <span class="mt-1 block text-sm font-semibold text-cyan-50">
+      {conversionRate}
     </span>
-    <div class="text-sm font-semibold text-cyan-50">{conversionRate}</div>
-    <div class="mt-1 hidden text-xs text-cyan-50/55 sm:block">{help}</div>
+    <span
+      class="mt-1 block text-sm text-cyan-50/60 sm:text-xs sm:text-cyan-50/55"
+    >
+      {help}
+    </span>
   </div>
 
   <div>

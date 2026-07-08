@@ -20,7 +20,10 @@
     onPlanSelected?: () => void;
   } = $props();
 
+  type DockTab = 'breakdown' | 'schedule' | 'chart';
+
   let chartOpen = $state(false);
+  let selectedTab = $state<DockTab | null>(null);
   let confirmingClear = $state(false);
   let confirmingClearTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -83,6 +86,19 @@
   );
 
   let activePurchases = $derived(activeProjection.purchaseSchedule.purchases);
+  let hasSchedule = $derived(activePurchases.length > 0);
+  let dockTab = $derived<DockTab>(
+    selectedTab !== null && (selectedTab !== 'schedule' || hasSchedule)
+      ? selectedTab
+      : hasSchedule
+        ? 'schedule'
+        : 'breakdown'
+  );
+  let dockTabs = $derived<{ id: DockTab; label: string }[]>([
+    { id: 'breakdown', label: 'Breakdown' },
+    ...(hasSchedule ? [{ id: 'schedule' as DockTab, label: 'Schedule' }] : []),
+    { id: 'chart', label: 'Chart' }
+  ]);
   let activeDoubloonPackSpend = $derived(
     scheduledSpend(activePurchases, 'doubloonPack')
   );
@@ -139,39 +155,45 @@
     </button>
   </div>
 
-  <details class="mt-4 border-t border-white/15 pt-3">
-    <summary
-      class="heading cursor-pointer text-sm font-semibold uppercase text-cyan-50/75"
+  <div class="mt-4 border-t border-white/15 pt-3">
+    <div
+      class="heading flex border border-white/20 text-[0.7rem] font-semibold uppercase tracking-wide"
     >
-      Token breakdown
-    </summary>
-    <div class="mt-3">
-      <TokenBreakdownBar
-        missionTokens={activeProjection.missionTokens}
-        resourceTokens={activeProjection.resourceTokens}
-        doubloonPackCost={activeDoubloonPackSpend}
-        shipPurchaseCost={activeShipSpend}
-        net={activeProjection.projectedTokens}
-        netLabel="Projected tokens"
-      />
-      <div
-        class="mt-3 flex items-center justify-between text-sm text-cyan-50/70"
-      >
-        <span>Credits if unused</span>
-        <span class="font-semibold text-white">
-          {formatNumber(activeProjection.leftoverCredits)}
-        </span>
-      </div>
+      {#each dockTabs as tab (tab.id)}
+        <button
+          type="button"
+          class={`flex-1 px-2 py-1.5 transition ${
+            dockTab === tab.id
+              ? 'bg-cyan-200 text-slate-950'
+              : 'text-cyan-50/70 hover:bg-white/10'
+          }`}
+          onclick={() => (selectedTab = tab.id)}
+        >
+          {tab.label}
+        </button>
+      {/each}
     </div>
-  </details>
 
-  {#if activePurchases.length > 0}
-    <details class="mt-4 border-t border-white/15 pt-3" open>
-      <summary
-        class="heading cursor-pointer text-sm font-semibold uppercase text-cyan-50/75"
-      >
-        Purchase schedule
-      </summary>
+    {#if dockTab === 'breakdown'}
+      <div class="mt-3">
+        <TokenBreakdownBar
+          missionTokens={activeProjection.missionTokens}
+          resourceTokens={activeProjection.resourceTokens}
+          doubloonPackCost={activeDoubloonPackSpend}
+          shipPurchaseCost={activeShipSpend}
+          net={activeProjection.projectedTokens}
+          netLabel="Projected tokens"
+        />
+        <div
+          class="mt-3 flex items-center justify-between text-sm text-cyan-50/70"
+        >
+          <span>Credits if unused</span>
+          <span class="font-semibold text-white">
+            {formatNumber(activeProjection.leftoverCredits)}
+          </span>
+        </div>
+      </div>
+    {:else if dockTab === 'schedule'}
       <div class="mt-3 space-y-2">
         {#each activePurchases as purchase (purchase.key)}
           <div
@@ -197,19 +219,19 @@
           </div>
         {/each}
       </div>
-    </details>
-  {/if}
-
-  <button
-    type="button"
-    class="mt-4 w-full border-t border-white/15 pt-3 text-left transition hover:opacity-80"
-    onclick={() => (chartOpen = true)}
-  >
-    <ComparisonChart compact {series} />
-    <span class="mt-1 block text-center text-xs text-cyan-50/50">
-      Tap to expand the chart
-    </span>
-  </button>
+    {:else}
+      <button
+        type="button"
+        class="mt-3 w-full text-left transition hover:opacity-80"
+        onclick={() => (chartOpen = true)}
+      >
+        <ComparisonChart compact {series} />
+        <span class="mt-1 block text-center text-xs text-cyan-50/50">
+          Tap to expand the chart
+        </span>
+      </button>
+    {/if}
+  </div>
 </Box>
 
 {#if chartOpen}

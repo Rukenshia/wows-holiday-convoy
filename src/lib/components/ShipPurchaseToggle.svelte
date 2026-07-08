@@ -2,6 +2,7 @@
   import { formatNumber, formatShortDate } from '$lib/calculator/format';
   import type { ScheduledPurchase } from '$lib/calculator/tokens';
   import type { ShipShopOffer } from '$lib/shop/generated-ship-offers';
+  import tba_ship from '$lib/assets/tba_ship.png';
 
   let {
     offer,
@@ -16,6 +17,20 @@
     onToggle: () => void;
     scheduled?: ScheduledPurchase | null;
   } = $props();
+
+  const tierMap = [
+    'I',
+    'II',
+    'III',
+    'IV',
+    'V',
+    'VI',
+    'VII',
+    'VIII',
+    'IX',
+    'X',
+    '★'
+  ];
 </script>
 
 <button
@@ -39,9 +54,12 @@
         loading="lazy"
       />
     {:else}
-      <span class="heading text-center text-2xl font-bold text-cyan-50/55">
-        TBA
-      </span>
+      <img
+        src={tba_ship}
+        alt=""
+        class="h-full w-full object-contain p-1"
+        loading="lazy"
+      />
     {/if}
   </span>
 
@@ -49,7 +67,9 @@
     <span
       class="heading flex items-center justify-between gap-2 text-xs font-semibold uppercase text-cyan-100/65"
     >
-      <span class="min-w-0 truncate">Tier {offer.tier} · {offer.type}</span>
+      <span class="min-w-0 truncate"
+        >{tierMap[offer.tier - 1]}{#if offer.type}&nbsp;· {offer.type}{/if}</span
+      >
       <span
         class={`shrink-0 border px-2 py-0.5 text-[0.65rem] ${
           selected
@@ -68,7 +88,7 @@
       {offer.name}
     </span>
     <span class="mt-1 text-xs font-semibold uppercase text-cyan-50/50">
-      {offer.nation} · {offer.rarity}
+      {#if offer.nation}{offer.nation} ·&nbsp;{/if}{offer.rarity}
     </span>
     <span class="mt-auto flex flex-col items-start gap-1">
       <span class="text-sm font-semibold text-cyan-100">

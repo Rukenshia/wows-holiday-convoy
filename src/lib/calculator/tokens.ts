@@ -111,18 +111,36 @@ export function calculateResourceTokens(
   amount: number,
   conversion: ResourceConversion
 ): number {
-  const cappedAmount =
-    conversion.maximumResourceAmount === undefined
-      ? amount
-      : Math.min(amount, conversion.maximumResourceAmount);
-  const eligibleAmount = Math.max(0, Math.floor(cappedAmount));
+  const eligibleAmount = snapResourceConversionAmount(amount, conversion);
 
-  if (eligibleAmount < conversion.minimumResourceAmount) {
+  if (eligibleAmount === 0) {
     return 0;
   }
 
   return (
     Math.floor(eligibleAmount / conversion.resourceAmount) * conversion.tokens
+  );
+}
+
+export function snapResourceConversionAmount(
+  amount: number,
+  conversion: ResourceConversion
+): number {
+  const cappedAmount =
+    conversion.maximumResourceAmount === undefined
+      ? amount
+      : Math.min(amount, conversion.maximumResourceAmount);
+  const wholeAmount = Number.isFinite(cappedAmount)
+    ? Math.max(0, Math.floor(cappedAmount))
+    : 0;
+
+  if (wholeAmount < conversion.minimumResourceAmount) {
+    return 0;
+  }
+
+  return (
+    Math.floor(wholeAmount / conversion.minimumResourceAmount) *
+    conversion.minimumResourceAmount
   );
 }
 
@@ -154,7 +172,7 @@ export function calculateHolidayConvoy(
     clampWholeNumber(
       input.doubloonPacks,
       0,
-      holidayConvoyEvent.doubloonPacks.length
+      holidayConvoyEvent.doubloonPackLimit
     ) * holidayConvoyEvent.doubloonPackTokenCost;
   const shipPurchaseCost = calculateShipPurchaseCost(
     input.selectedShipIds ?? []
@@ -426,18 +444,17 @@ function buildPurchaseRequests(input: ProjectionInput): PurchaseRequest[] {
   const packCount = clampWholeNumber(
     input.doubloonPacks,
     0,
-    holidayConvoyEvent.doubloonPacks.length
+    holidayConvoyEvent.doubloonPackLimit
   );
-  const packPurchases = holidayConvoyEvent.doubloonPacks
-    .slice(0, packCount)
-    .map(
-      (pack, index): PurchaseRequest => ({
-        kind: 'doubloonPack',
-        key: `pack-${index}`,
-        name: `Doubloon pack (${pack.update})`,
-        tokenCost: holidayConvoyEvent.doubloonPackTokenCost
-      })
-    );
+  const packPurchases = Array.from(
+    { length: packCount },
+    (_, index): PurchaseRequest => ({
+      kind: 'doubloonPack',
+      key: `pack-${index}`,
+      name: `Doubloon pack ${index + 1}`,
+      tokenCost: holidayConvoyEvent.doubloonPackTokenCost
+    })
+  );
 
   return [...shipPurchases, ...packPurchases];
 }

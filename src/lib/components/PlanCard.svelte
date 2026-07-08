@@ -171,10 +171,14 @@
       </span>
     </div>
 
-    <div class="mt-1.5 text-xs text-cyan-50/50">
-      {battlesLabel} battles/day · {formatNumber(projection.effectivePlayDays)} days
-      {selectedShipsLabel}
-    </div>
+    {#if active}
+      <div class="mt-1.5 text-xs text-cyan-50/50">
+        {battlesLabel} battles/day · {formatNumber(
+          projection.effectivePlayDays
+        )} days
+        {selectedShipsLabel}
+      </div>
+    {/if}
   </div>
 
   {#if active}

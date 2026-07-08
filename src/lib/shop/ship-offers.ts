@@ -1,9 +1,9 @@
 export interface ConfiguredShipOffer {
   id: number;
   name: string;
-  nation: string;
+  nation?: string;
   tier: number;
-  type: string;
+  type?: string;
   rarity: 'Rare' | 'Epic' | 'Legendary';
   tokenCost: number;
   availableUpdate: string;
@@ -93,9 +93,9 @@ export const configuredShipOffers = [
   {
     id: 1511001,
     name: 'Unannounced ship 1',
-    nation: 'TBA',
+    nation: undefined,
     tier: 10,
-    type: 'TBA',
+    type: undefined,
     rarity: 'Epic',
     tokenCost: 400000,
     availableUpdate: '15.11',
@@ -104,9 +104,9 @@ export const configuredShipOffers = [
   {
     id: 1511002,
     name: 'Unannounced ship 2',
-    nation: 'TBA',
+    nation: undefined,
     tier: 10,
-    type: 'TBA',
+    type: undefined,
     rarity: 'Rare',
     tokenCost: 140000,
     availableUpdate: '15.11',
@@ -115,9 +115,9 @@ export const configuredShipOffers = [
   {
     id: 1511003,
     name: 'Unannounced ship 3',
-    nation: 'TBA',
+    nation: undefined,
     tier: 10,
-    type: 'TBA',
+    type: undefined,
     rarity: 'Rare',
     tokenCost: 140000,
     availableUpdate: '15.11',
@@ -126,9 +126,9 @@ export const configuredShipOffers = [
   {
     id: 1511004,
     name: 'Unannounced ship 4',
-    nation: 'TBA',
+    nation: undefined,
     tier: 10,
-    type: 'TBA',
+    type: undefined,
     rarity: 'Rare',
     tokenCost: 140000,
     availableUpdate: '15.11',

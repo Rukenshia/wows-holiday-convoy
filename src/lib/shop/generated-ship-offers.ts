@@ -101,9 +101,7 @@ export const shipShopOffers = [
   {
     id: 1511001,
     name: 'Unannounced ship 1',
-    nation: 'TBA',
     tier: 10,
-    type: 'TBA',
     rarity: 'Epic',
     image: null,
     tokenCost: 400000,
@@ -113,9 +111,7 @@ export const shipShopOffers = [
   {
     id: 1511002,
     name: 'Unannounced ship 2',
-    nation: 'TBA',
     tier: 10,
-    type: 'TBA',
     rarity: 'Rare',
     image: null,
     tokenCost: 140000,
@@ -125,9 +121,7 @@ export const shipShopOffers = [
   {
     id: 1511003,
     name: 'Unannounced ship 3',
-    nation: 'TBA',
     tier: 10,
-    type: 'TBA',
     rarity: 'Rare',
     image: null,
     tokenCost: 140000,
@@ -137,9 +131,7 @@ export const shipShopOffers = [
   {
     id: 1511004,
     name: 'Unannounced ship 4',
-    nation: 'TBA',
     tier: 10,
-    type: 'TBA',
     rarity: 'Rare',
     image: null,
     tokenCost: 140000,
