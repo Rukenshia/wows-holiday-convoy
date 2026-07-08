@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { formatNumber } from '$lib/calculator/format';
 
   let {
     id,
@@ -29,6 +30,21 @@
     placeholder?: string;
   } = $props();
 
+  let focused = $state(false);
+  let display = $state(formatValue(value));
+
+  // Keep the visible text in sync with the bound value while not editing, so
+  // programmatic updates (shortcut chips, "Convert all") reformat correctly.
+  $effect(() => {
+    if (!focused) {
+      display = formatValue(value);
+    }
+  });
+
+  function formatValue(next: number | null): string {
+    return next === null ? '' : formatNumber(next);
+  }
+
   function clamp(next: number): number {
     let result = next;
     if (typeof min === 'number') {
@@ -40,14 +56,30 @@
     return result;
   }
 
+  function handleFocus(): void {
+    focused = true;
+    display = value === null ? '' : String(value);
+  }
+
+  function handleInput(event: Event): void {
+    const digits = (event.currentTarget as HTMLInputElement).value.replace(
+      /\D/g,
+      ''
+    );
+    display = digits;
+    value = digits === '' && nullable ? null : Number(digits || 0);
+  }
+
   function handleBlur(): void {
+    focused = false;
     if (value === null) {
       if (!nullable) {
         value = clamp(0);
       }
-      return;
+    } else {
+      value = clamp(value);
     }
-    value = clamp(value);
+    display = formatValue(value);
   }
 </script>
 
@@ -62,12 +94,12 @@
   </span>
   <input
     {id}
-    type="number"
-    bind:value
-    {min}
-    {max}
-    {placeholder}
+    type="text"
     inputmode="numeric"
+    value={display}
+    {placeholder}
+    onfocus={handleFocus}
+    oninput={handleInput}
     onblur={handleBlur}
     class="w-full min-w-0 border border-white/20 bg-slate-950/45 px-3 py-3 text-center text-lg font-semibold tabular-nums text-white outline-none transition placeholder:text-sm placeholder:font-normal placeholder:normal-case placeholder:text-cyan-50/35 focus:border-cyan-200/80 focus:bg-slate-950/65"
   />
@@ -80,17 +112,3 @@
     <span class="mt-1 block text-sm text-cyan-50/55">{help}</span>
   {/if}
 </label>
-
-<style>
-  /* Hide the native number spinners; values are arbitrary anyway. */
-  input[type='number'] {
-    -moz-appearance: textfield;
-    appearance: textfield;
-  }
-
-  input[type='number']::-webkit-outer-spin-button,
-  input[type='number']::-webkit-inner-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
-  }
-</style>

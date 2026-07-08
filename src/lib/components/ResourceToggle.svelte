@@ -1,8 +1,11 @@
 <script lang="ts">
   import CurrencyInput from './CurrencyInput.svelte';
   import { calculateResourceTokens } from '$lib/calculator/tokens';
+  import { shortcutValue } from '$lib/calculator/conversion-shortcuts';
   import { formatNumber } from '$lib/calculator/format';
   import type { ResourceConversion } from '$lib/calculator/event';
+
+  const shortcuts: (number | 'max')[] = [25, 50, 75, 'max'];
 
   let {
     id,
@@ -47,6 +50,33 @@
   let spendMoreThanOwned = $derived(
     showOwned && owned !== null && value > owned
   );
+  let shortcutsEnabled = $derived(owned !== null && owned > 0);
+  // Rightmost chip whose computed value matches the current convert value, so
+  // that when clamping collapses several chips onto the same amount only the
+  // last one highlights. -1 when nothing matches or chips are disabled.
+  let activeShortcut = $derived.by(() => {
+    if (!shortcutsEnabled || owned === null) {
+      return -1;
+    }
+    for (let index = shortcuts.length - 1; index >= 0; index -= 1) {
+      if (shortcutValue(owned, shortcuts[index], conversion) === value) {
+        return index;
+      }
+    }
+    return -1;
+  });
+  let remaining = $derived(
+    showOwned && owned !== null && owned > 0 && value > 0 && value <= owned
+      ? owned - value
+      : null
+  );
+
+  function applyShortcut(pct: number | 'max'): void {
+    if (owned === null || owned <= 0) {
+      return;
+    }
+    value = shortcutValue(owned, pct, conversion);
+  }
 </script>
 
 <div class="bg-slate-950/20 px-4 py-4 transition sm:px-6 sm:py-5">
@@ -99,11 +129,11 @@
   >
     {#if showOwned}
       <div>
-        <span
-          class="heading mb-1.5 block text-xs font-semibold uppercase text-cyan-100/55"
+        <div
+          class="heading mb-1.5 flex min-h-[1.75rem] items-center text-xs font-semibold uppercase text-cyan-100/55"
         >
           {ownedLabel}
-        </span>
+        </div>
         <CurrencyInput
           id={`${id}-owned`}
           label={ownedLabel}
@@ -117,11 +147,29 @@
     {/if}
 
     <div>
-      <span
-        class="heading mb-1.5 block text-xs font-semibold uppercase text-cyan-100/55"
+      <div
+        class="heading mb-1.5 flex min-h-[1.75rem] flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-semibold uppercase text-cyan-100/55"
       >
-        Convert
-      </span>
+        <span>Convert</span>
+        {#if showOwned}
+          <span class="flex gap-1">
+            {#each shortcuts as pct, index (index)}
+              <button
+                type="button"
+                class={`heading border px-2.5 py-1.5 text-[0.65rem] font-semibold uppercase tracking-wide transition sm:px-2 sm:py-1 ${
+                  activeShortcut === index
+                    ? 'border-cyan-200 bg-cyan-200 text-slate-950'
+                    : 'border-white/20 text-cyan-50/70 hover:bg-white/10'
+                } ${shortcutsEnabled ? '' : 'cursor-not-allowed opacity-30'}`}
+                onclick={() => applyShortcut(pct)}
+                disabled={!shortcutsEnabled}
+              >
+                {pct === 'max' ? 'Max' : `${pct}%`}
+              </button>
+            {/each}
+          </span>
+        {/if}
+      </div>
       <CurrencyInput
         {id}
         label={inputLabel}
@@ -133,6 +181,11 @@
       {#if spendMoreThanOwned}
         <span class="mt-1 block text-xs text-amber-200/90">
           Converting more {unit} than you own.
+        </span>
+      {:else if remaining !== null}
+        <span class="mt-1 block text-xs text-cyan-50/55">
+          {formatNumber(remaining)}
+          {unit} remaining
         </span>
       {/if}
     </div>

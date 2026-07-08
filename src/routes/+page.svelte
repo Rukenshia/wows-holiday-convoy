@@ -16,6 +16,7 @@
   import ShipPurchaseToggle from '$lib/components/ShipPurchaseToggle.svelte';
   import Title from '$lib/components/Title.svelte';
   import { earningDays, holidayConvoyEvent } from '$lib/calculator/event';
+  import { shortcutValue } from '$lib/calculator/conversion-shortcuts';
   import { formatNumber } from '$lib/calculator/format';
   import { goalCost as calculateGoalCost } from '$lib/calculator/recommendations';
   import {
@@ -84,6 +85,11 @@
     activeGoalCost > 0
       ? Math.max(0, projection.grossTokens - activeGoalCost)
       : 0
+  );
+  let canConvertAll = $derived(
+    (plan.ownedCoal ?? 0) > 0 ||
+      (plan.ownedSteel ?? 0) > 0 ||
+      (plan.ownedResearchPoints ?? 0) > 0
   );
   let doubloonPackSchedule = $derived(
     projection.purchaseSchedule.purchases.filter(
@@ -248,6 +254,23 @@
     const preset = battleStylePresets.find((option) => option.id === style);
     if (preset !== undefined) {
       planStore.active.dailyBattles = preset.battles;
+    }
+  }
+
+  function convertAll(): void {
+    const conversions = holidayConvoyEvent.resourceConversions;
+    if (plan.ownedCoal !== null && plan.ownedCoal > 0) {
+      plan.coal = shortcutValue(plan.ownedCoal, 'max', conversions.coal);
+    }
+    if (plan.ownedSteel !== null && plan.ownedSteel > 0) {
+      plan.steel = shortcutValue(plan.ownedSteel, 'max', conversions.steel);
+    }
+    if (plan.ownedResearchPoints !== null && plan.ownedResearchPoints > 0) {
+      plan.researchPoints = shortcutValue(
+        plan.ownedResearchPoints,
+        'max',
+        conversions.researchPoints
+      );
     }
   }
 
@@ -688,6 +711,14 @@
               optional and sharpens recommendations.
             {/snippet}
           </Title>
+          <button
+            type="button"
+            class="heading ml-auto mt-0.5 shrink-0 border border-cyan-100/25 bg-cyan-200/15 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50 transition hover:bg-cyan-200/25 disabled:cursor-not-allowed disabled:opacity-40"
+            onclick={convertAll}
+            disabled={!canConvertAll}
+          >
+            Convert all
+          </button>
         </div>
 
         <div class="mt-5 overflow-hidden border border-white/15">
