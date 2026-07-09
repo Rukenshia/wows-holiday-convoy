@@ -5,7 +5,12 @@
     calculateResourceTokens,
     snapResourceConversionAmount
   } from '$lib/calculator/tokens';
-  import { shortcutValue } from '$lib/calculator/conversion-shortcuts';
+  import {
+    activeShortcutIndex,
+    isSelectableShortcut,
+    shortcutValue,
+    type ResourceShortcut
+  } from '$lib/calculator/conversion-shortcuts';
   import { formatNumber } from '$lib/calculator/format';
   import { resourceGuideUrls } from '$lib/calculator/resource-guides';
   import type { ResourceConversion } from '$lib/calculator/event';
@@ -14,7 +19,7 @@
     writeDisclosureOpen
   } from '$lib/persistent-ui-state';
 
-  const shortcuts: (number | 'max')[] = [25, 50, 75, 'max'];
+  const shortcuts: ResourceShortcut[] = [25, 50, 75, 'max'];
 
   let {
     id,
@@ -65,23 +70,12 @@
   let spendMoreThanOwned = $derived(
     showOwned && owned !== null && snappedValue > owned
   );
-  let shortcutsEnabled = $derived(
-    owned !== null && snapResourceConversionAmount(owned, conversion) > 0
-  );
   // Rightmost chip whose computed value matches the current convert value, so
-  // that when clamping collapses several chips onto the same amount only the
-  // last one highlights. -1 when nothing matches or chips are disabled.
-  let activeShortcut = $derived.by(() => {
-    if (!shortcutsEnabled || owned === null) {
-      return -1;
-    }
-    for (let index = shortcuts.length - 1; index >= 0; index -= 1) {
-      if (shortcutValue(owned, shortcuts[index], conversion) === value) {
-        return index;
-      }
-    }
-    return -1;
-  });
+  // that when clamping collapses several selectable chips onto the same amount
+  // only the last one highlights.
+  let activeShortcut = $derived(
+    activeShortcutIndex(value, owned, shortcuts, conversion)
+  );
   let remaining = $derived(
     showOwned &&
       owned !== null &&
@@ -92,8 +86,8 @@
       : null
   );
 
-  function applyShortcut(pct: number | 'max'): void {
-    if (owned === null || owned <= 0) {
+  function applyShortcut(pct: ResourceShortcut): void {
+    if (owned === null || !isSelectableShortcut(owned, pct, conversion)) {
       return;
     }
     value = shortcutValue(owned, pct, conversion);
@@ -189,7 +183,7 @@
             href={guideHref}
             target="_blank"
             rel="noopener noreferrer"
-            class="text-cyan-50/40 underline decoration-cyan-50/15 underline-offset-2 transition hover:text-cyan-100/80 hover:decoration-cyan-100/30"
+            class="display text-cyan-50/40 underline decoration-cyan-50/15 underline-offset-2 transition hover:text-cyan-100/80 hover:decoration-cyan-100/30"
           >
             How to earn {unit}
           </a>
@@ -200,8 +194,8 @@
       <div class="ml-auto text-right">
         {#if belowMinimum}
           <span class="block max-w-44 text-sm font-semibold text-amber-200">
-            Need one {formatNumber(conversion.minimumResourceAmount)}
-            {unit} block.
+            Minimum {formatNumber(conversion.minimumResourceAmount)}
+            {unit}.
           </span>
         {:else}
           <span
@@ -253,15 +247,20 @@
           {#if showOwned}
             <span class="flex gap-1">
               {#each shortcuts as pct, index (index)}
+                {@const selectable = isSelectableShortcut(
+                  owned,
+                  pct,
+                  conversion
+                )}
                 <button
                   type="button"
                   class={`heading border px-2.5 py-1.5 text-[0.65rem] font-semibold uppercase tracking-wide transition sm:px-2 sm:py-1 ${
                     activeShortcut === index
                       ? 'border-cyan-200 bg-cyan-200 text-slate-950'
                       : 'border-white/20 text-cyan-50/70 hover:bg-white/10'
-                  } ${shortcutsEnabled ? '' : 'cursor-not-allowed opacity-30'}`}
+                  } ${selectable ? '' : 'cursor-not-allowed opacity-30'}`}
                   onclick={() => applyShortcut(pct)}
-                  disabled={!shortcutsEnabled}
+                  disabled={!selectable}
                 >
                   {pct === 'max' ? 'Max' : `${pct}%`}
                 </button>

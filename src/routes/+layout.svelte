@@ -19,7 +19,7 @@
     ></div>
   </div>
 
-  <main class="relative z-10 flex-1 px-4 pb-16 pt-12 sm:px-8 lg:px-16">
+  <main class="relative z-10 flex-1 px-4 pb-4 pt-12 sm:px-8 lg:px-16">
     <div class="mx-auto grid max-w-6xl grid-cols-1 gap-8">
       <header class="text-center">
         <img src={convoy} alt="" class="mx-auto h-40 object-contain sm:h-52" />
@@ -33,6 +33,15 @@
         >
           Calculate rewards for the Holiday Convoy event
         </p>
+        <a
+          href="https://blog.worldofwarships.com/blog/holiday-convoy-sets-sail"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="heading mt-5 inline-flex items-center gap-2 border border-cyan-200/35 bg-cyan-950/45 px-4 py-2 text-sm font-semibold uppercase text-cyan-50/90 shadow-lg backdrop-blur-sm transition hover:border-cyan-100/60 hover:bg-cyan-900/60 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
+        >
+          Full event details &amp; rules
+          <span aria-hidden="true">↗</span>
+        </a>
       </header>
 
       {@render children?.()}

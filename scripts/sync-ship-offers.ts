@@ -27,9 +27,9 @@ interface WargamingShipsResponse {
 interface GeneratedShipOffer {
   id: number;
   name: string;
-  nation: string;
+  nation?: string;
   tier: number;
-  type: string;
+  type?: string;
   rarity: ConfiguredShipOffer['rarity'];
   image: string | null;
   tokenCost: number;
@@ -136,9 +136,9 @@ async function writeGeneratedFile(
 export interface ShipShopOffer {
   id: number;
   name: string;
-  nation: string;
+  nation?: string;
   tier: number;
-  type: string;
+  type?: string;
   rarity: 'Rare' | 'Epic' | 'Legendary';
   image: string | null;
   tokenCost: number;

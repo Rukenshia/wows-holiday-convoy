@@ -27,7 +27,7 @@ export const configuredShipOffers = [
   {
     id: 1507002,
     name: 'Yimeng',
-    nation: 'CN',
+    nation: 'PAZ',
     tier: 9,
     type: 'Battleship',
     rarity: 'Rare',

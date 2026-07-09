@@ -512,6 +512,7 @@
             What do you want to buy?
             {#snippet subtitle()}
               Pick your convoy goals first.
+              <span class="text-amber-200">Prices, exact ships, and availability dates are preliminary and subject to change.</span>
             {/snippet}
           </Title>
         </div>
@@ -955,8 +956,16 @@
     </aside>
   </div>
 
+  <div class="lg:hidden">
+    <div>
+      <span class="block text-sm text-cyan-50/65">
+        Press the bottom bar to manage your plan and see how you can achieve your goal.
+      </span>
+    </div>
+  </div>
+
   <!-- Spacer so the mobile dock bar never covers content -->
-  <div class="h-20 lg:hidden" aria-hidden="true"></div>
+  <div class="lg:hidden" aria-hidden="true"></div>
 </div>
 
 <!-- Desktop plan status bar -->
@@ -1047,6 +1056,16 @@
       </div>
       <div class="p-3">
         <PlanDock onPlanSelected={() => (mobileDockOpen = false)} />
+
+        <a
+          href="https://buymeacoffee.com/rukenshia"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="w-full heading mt-4 inline-flex items-center gap-2 border border-amber-200/35 bg-amber-200/10 px-3 py-1.5 text-xs font-semibold uppercase text-amber-100/90 transition hover:border-amber-200/60 hover:bg-amber-200/20 hover:text-amber-50"
+        >
+          <span aria-hidden="true">☕</span>
+          Enjoying this? Buy me a coffee
+        </a>
       </div>
     </div>
   </div>

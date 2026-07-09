@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { holidayConvoyEvent } from './event';
-import { shortcutValue } from './conversion-shortcuts';
+import {
+  activeShortcutIndex,
+  isSelectableShortcut,
+  shortcutValue,
+  type ResourceShortcut
+} from './conversion-shortcuts';
 
 const { coal, steel } = holidayConvoyEvent.resourceConversions;
+const shortcuts: ResourceShortcut[] = [25, 50, 75, 'max'];
 
 describe('shortcutValue', () => {
   it('computes percentages as full conversion blocks', () => {
@@ -39,5 +45,19 @@ describe('shortcutValue', () => {
   it('returns zero when the owned amount is below the conversion minimum', () => {
     expect(shortcutValue(4_999, 'max', coal)).toBe(0);
     expect(shortcutValue(499, 'max', steel)).toBe(0);
+  });
+
+  it('does not select zero-valued shortcuts', () => {
+    expect(isSelectableShortcut(5_000, 75, coal)).toBe(false);
+    expect(isSelectableShortcut(5_000, 'max', coal)).toBe(true);
+  });
+
+  it('does not highlight a zero-valued shortcut when nothing is converting', () => {
+    expect(activeShortcutIndex(0, 5_000, shortcuts, coal)).toBe(-1);
+  });
+
+  it('highlights the rightmost non-zero matching shortcut', () => {
+    expect(activeShortcutIndex(500, 1_000, shortcuts, steel)).toBe(2);
+    expect(activeShortcutIndex(5_000, 5_000, shortcuts, coal)).toBe(3);
   });
 });

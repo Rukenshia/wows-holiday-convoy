@@ -3,9 +3,9 @@
 export interface ShipShopOffer {
   id: number;
   name: string;
-  nation: string;
+  nation?: string;
   tier: number;
-  type: string;
+  type?: string;
   rarity: 'Rare' | 'Epic' | 'Legendary';
   image: string | null;
   tokenCost: number;
@@ -29,7 +29,7 @@ export const shipShopOffers = [
   {
     id: 1507002,
     name: 'Yimeng',
-    nation: 'CN',
+    nation: 'PAZ',
     tier: 9,
     type: 'Battleship',
     rarity: 'Rare',
