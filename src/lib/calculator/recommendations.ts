@@ -80,16 +80,25 @@ export function goalCost(plan: PlanInputs): number {
   );
 }
 
-export function goalGap(plan: PlanInputs, now?: Date): number {
-  const projection = projectHolidayConvoy(toGoalProjectionInput(plan, now));
+export function goalGap(
+  plan: PlanInputs,
+  now?: Date,
+  startingTokens = 0
+): number {
+  const projection = projectHolidayConvoy(
+    toGoalProjectionInput(plan, now, startingTokens)
+  );
   return Math.max(0, goalCost(plan) - projection.grossTokens);
 }
 
 export function buildGapRecommendations(
   plan: PlanInputs,
-  now?: Date
+  now?: Date,
+  startingTokens = 0
 ): GapRecommendations {
-  const projection = projectHolidayConvoy(toGoalProjectionInput(plan, now));
+  const projection = projectHolidayConvoy(
+    toGoalProjectionInput(plan, now, startingTokens)
+  );
   const cost = goalCost(plan);
   const gap = Math.max(0, cost - projection.grossTokens);
 
@@ -97,7 +106,7 @@ export function buildGapRecommendations(
     goalCost: cost,
     gap,
     projection,
-    playMore: recommendPlayMore(plan, gap, now),
+    playMore: recommendPlayMore(plan, gap, now, startingTokens),
     conversion: recommendConversion(plan, gap)
   };
 }
@@ -105,13 +114,16 @@ export function buildGapRecommendations(
 export function recommendPlayMore(
   plan: PlanInputs,
   gap: number,
-  now?: Date
+  now?: Date,
+  startingTokens = 0
 ): PlayMoreRecommendation | null {
   if (gap <= 0) {
     return null;
   }
 
-  const baseProjection = projectHolidayConvoy(toGoalProjectionInput(plan, now));
+  const baseProjection = projectHolidayConvoy(
+    toGoalProjectionInput(plan, now, startingTokens)
+  );
   const targetCost = baseProjection.grossTokens + gap;
   const candidates: PlayMoreRecommendation[] = [];
   const currentBattles = Math.max(0, Math.floor(plan.dailyBattles));
@@ -131,7 +143,8 @@ export function recommendPlayMore(
         'battleTier',
         baseProjection,
         targetCost,
-        now
+        now,
+        startingTokens
       )
     );
   }
@@ -146,7 +159,8 @@ export function recommendPlayMore(
           'daysPerWeek',
           baseProjection,
           targetCost,
-          now
+          now,
+          startingTokens
         )
       );
     }
@@ -161,7 +175,8 @@ export function recommendPlayMore(
           'totalDays',
           baseProjection,
           targetCost,
-          now
+          now,
+          startingTokens
         )
       );
     }
@@ -266,11 +281,12 @@ function buildPlayMoreCandidate(
   kind: PlayMoreRecommendation['kind'],
   baseProjection: ProjectionResult,
   targetCost: number,
-  now?: Date
+  now?: Date,
+  startingTokens = 0
 ): PlayMoreRecommendation {
   const candidatePlan = { ...plan, ...changes };
   const projection = projectHolidayConvoy(
-    toGoalProjectionInput(candidatePlan, now)
+    toGoalProjectionInput(candidatePlan, now, startingTokens)
   );
 
   return {
@@ -288,12 +304,20 @@ function buildPlayMoreCandidate(
   };
 }
 
-function toGoalProjectionInput(plan: PlanInputs, now?: Date) {
+function toGoalProjectionInput(
+  plan: PlanInputs,
+  now?: Date,
+  startingTokens = 0
+) {
   return {
-    ...toProjectionInput({
-      ...plan,
-      includeDoubloonPacks: plan.doubloonPacks > 0 || plan.includeDoubloonPacks
-    }),
+    ...toProjectionInput(
+      {
+        ...plan,
+        includeDoubloonPacks:
+          plan.doubloonPacks > 0 || plan.includeDoubloonPacks
+      },
+      startingTokens
+    ),
     now
   };
 }

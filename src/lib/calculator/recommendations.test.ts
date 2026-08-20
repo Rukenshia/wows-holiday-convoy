@@ -38,6 +38,15 @@ describe('goal gap recommendations', () => {
     expect(buildGapRecommendations(plan, beforeEvent).gap).toBe(defaultGoalGap);
   });
 
+  it('counts the shared existing balance toward every goal', () => {
+    const plan = makePlan();
+
+    expect(goalGap(plan, beforeEvent, 10000)).toBe(defaultGoalGap - 10000);
+    expect(buildGapRecommendations(plan, beforeEvent, 10000).gap).toBe(
+      defaultGoalGap - 10000
+    );
+  });
+
   it('recommends the smallest sufficient single play change', () => {
     const recommendation = recommendPlayMore(
       makePlan({ selectedShipIds: [], doubloonPacks: 5 }),

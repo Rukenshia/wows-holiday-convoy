@@ -7,6 +7,7 @@
   import dubloonIcon from '$lib/assets/dubloon.svg';
   import Box from '$lib/components/Box.svelte';
   import CurrencyInput from '$lib/components/CurrencyInput.svelte';
+  import CurrentTokenBalance from '$lib/components/CurrentTokenBalance.svelte';
   import EventCountdown from '$lib/components/EventCountdown.svelte';
   import ImportPlanModal from '$lib/components/ImportPlanModal.svelte';
   import PlanDock from '$lib/components/PlanDock.svelte';
@@ -41,6 +42,7 @@
   import { decodeSharedPlan } from '$lib/plans/share';
   import { shareUi } from '$lib/plans/share-ui.svelte';
   import { planStore } from '$lib/plans/store.svelte';
+  import { tokenBalanceStore } from '$lib/token-balance.svelte';
   import {
     shipShopOffers,
     type ShipShopOffer
@@ -88,7 +90,11 @@
   let purchaseDisclosureInitialized = $state(false);
 
   let plan = $derived(planStore.active);
-  let projection = $derived(projectHolidayConvoy(toProjectionInput(plan)));
+  let projection = $derived(
+    projectHolidayConvoy(
+      toProjectionInput(plan, tokenBalanceStore.currentTokens)
+    )
+  );
   let activeGoalCost = $derived(calculateGoalCost(plan));
   let activeGoalGap = $derived(
     Math.max(0, activeGoalCost - projection.grossTokens)
@@ -201,6 +207,11 @@
   });
 
   $effect(() => {
+    void tokenBalanceStore.currentTokens;
+    tokenBalanceStore.persist();
+  });
+
+  $effect(() => {
     plan.includeDoubloonPacks = plan.doubloonPacks > 0;
   });
 
@@ -212,6 +223,7 @@
 
   onMount(() => {
     planStore.load();
+    tokenBalanceStore.load();
     purchaseDisclosureReady = true;
     selectedRealm = readStoredRealm();
     handleSharedPlanFromHref();
@@ -502,6 +514,8 @@
 <div class="space-y-6">
   <EventCountdown />
 
+  <CurrentTokenBalance />
+
   <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
     <section class="space-y-6">
       <!-- Step 1: goals -->
@@ -512,7 +526,10 @@
             What do you want to buy?
             {#snippet subtitle()}
               Pick your convoy goals first.
-              <span class="text-amber-200">Prices, exact ships, and availability dates are preliminary and subject to change.</span>
+              <span class="text-amber-200"
+                >Prices, exact ships, and availability dates are preliminary and
+                subject to change.</span
+              >
             {/snippet}
           </Title>
         </div>
@@ -959,7 +976,8 @@
   <div class="lg:hidden">
     <div>
       <span class="block text-sm text-cyan-50/65">
-        Press the bottom bar to manage your plan and see how you can achieve your goal.
+        Press the bottom bar to manage your plan and see how you can achieve
+        your goal.
       </span>
     </div>
   </div>
@@ -1075,6 +1093,7 @@
   <ImportPlanModal
     name={sharedPlanPreview.name}
     inputs={sharedPlanPreview.inputs}
+    startingTokens={tokenBalanceStore.currentTokens}
     canAdd={planStore.canAdd}
     onImport={importSharedPlan}
     onDismiss={dismissSharedPlan}

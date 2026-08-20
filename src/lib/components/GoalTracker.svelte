@@ -14,6 +14,7 @@
     writeDisclosureOpen
   } from '$lib/persistent-ui-state';
   import { planStore } from '$lib/plans/store.svelte';
+  import { tokenBalanceStore } from '$lib/token-balance.svelte';
 
   const recommendationsDisclosureKey = 'goal-tracker:recommendations';
 
@@ -23,7 +24,13 @@
     researchPoints: 'research points'
   };
 
-  let summary = $derived(buildGapRecommendations(planStore.active));
+  let summary = $derived(
+    buildGapRecommendations(
+      planStore.active,
+      undefined,
+      tokenBalanceStore.currentTokens
+    )
+  );
   let recommendationsOpen = $state(false);
   let disclosureReady = $state(false);
   let hasGoals = $derived(summary.goalCost > 0);

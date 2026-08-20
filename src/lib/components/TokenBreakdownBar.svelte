@@ -7,6 +7,7 @@
   import type { ResourceKind } from '$lib/calculator/event';
 
   let {
+    startingTokens = 0,
     missionTokens,
     resourceTokens,
     doubloonPackCost = 0,
@@ -14,6 +15,7 @@
     net,
     netLabel = 'Tokens available'
   }: {
+    startingTokens?: number;
     missionTokens: number;
     resourceTokens: Record<ResourceKind, number>;
     doubloonPackCost?: number;
@@ -33,6 +35,12 @@
   let segments = $derived(
     (
       [
+        {
+          key: 'startingBalance',
+          label: 'Current balance',
+          value: startingTokens,
+          color: '#fcd34d'
+        },
         {
           key: 'missions',
           label: 'Missions',
@@ -65,7 +73,8 @@
   );
 
   let gross = $derived(
-    missionTokens +
+    startingTokens +
+      missionTokens +
       resourceTokens.coal +
       resourceTokens.steel +
       resourceTokens.researchPoints

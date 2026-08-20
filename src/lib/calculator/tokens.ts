@@ -7,6 +7,7 @@ import {
 import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 
 export interface CalculatorInput {
+  startingTokens?: number;
   dailyBattles: number;
   daysPlayed: number;
   coal: number;
@@ -17,6 +18,7 @@ export interface CalculatorInput {
 }
 
 export interface CalculatorResult {
+  startingTokens: number;
   missionTokens: number;
   resourceTokens: Record<ResourceKind, number>;
   totalResourceTokens: number;
@@ -28,6 +30,7 @@ export interface CalculatorResult {
 }
 
 export interface ProjectionInput {
+  startingTokens?: number;
   battlesPerDay: number;
   paceMode: 'perWeek' | 'total';
   daysPerWeek?: number;
@@ -41,6 +44,7 @@ export interface ProjectionInput {
 }
 
 export interface ProjectionResult {
+  startingTokens: number;
   effectivePlayDays: number;
   missionTokens: number;
   resourceTokens: Record<ResourceKind, number>;
@@ -59,6 +63,7 @@ export interface ScheduledPurchase {
   name: string;
   tokenCost: number;
   releaseDate?: string;
+  expiresOn?: string;
   dateIsApproximate?: boolean;
   affordable: boolean;
   elapsedDays: number | null;
@@ -79,10 +84,12 @@ interface PurchaseRequest {
   name: string;
   tokenCost: number;
   releaseDate?: string;
+  expiresOn?: string;
   dateIsApproximate?: boolean;
 }
 
 export const defaultCalculatorInput: CalculatorInput = {
+  startingTokens: 0,
   dailyBattles: 5,
   daysPlayed: earningDays,
   coal: 0,
@@ -150,6 +157,11 @@ export function snapResourceConversionAmount(
 export function calculateHolidayConvoy(
   input: CalculatorInput
 ): CalculatorResult {
+  const startingTokens = clampWholeNumber(
+    input.startingTokens ?? 0,
+    0,
+    Number.MAX_SAFE_INTEGER
+  );
   const missionTokens = calculateMissionTokens(
     input.dailyBattles,
     input.daysPlayed
@@ -170,7 +182,7 @@ export function calculateHolidayConvoy(
   };
   const totalResourceTokens =
     resourceTokens.coal + resourceTokens.steel + resourceTokens.researchPoints;
-  const grossTokens = missionTokens + totalResourceTokens;
+  const grossTokens = startingTokens + missionTokens + totalResourceTokens;
   const doubloonPackCost =
     clampWholeNumber(
       input.doubloonPacks,
@@ -186,6 +198,7 @@ export function calculateHolidayConvoy(
   );
 
   return {
+    startingTokens,
     missionTokens,
     resourceTokens,
     totalResourceTokens,
@@ -223,6 +236,7 @@ export function schedulePurchases(input: ProjectionInput): PurchaseSchedule {
   );
   const dailyTokens = calculateDailyTokens(input.battlesPerDay);
   const base = calculateHolidayConvoy({
+    startingTokens: input.startingTokens,
     dailyBattles: input.battlesPerDay,
     daysPlayed: 0,
     coal: input.coal,
@@ -232,7 +246,9 @@ export function schedulePurchases(input: ProjectionInput): PurchaseSchedule {
     selectedShipIds: []
   });
   const earnedTokensAt = (elapsedDays: number): number =>
-    base.totalResourceTokens + dailyTokens * playDaysAfter(elapsedDays);
+    base.startingTokens +
+    base.totalResourceTokens +
+    dailyTokens * playDaysAfter(elapsedDays);
 
   let cursor = 0;
   let spentTokens = 0;
@@ -243,9 +259,16 @@ export function schedulePurchases(input: ProjectionInput): PurchaseSchedule {
       purchase.releaseDate === undefined
         ? cursor
         : Math.max(cursor, elapsedDayForDate(purchase.releaseDate, input.now));
+    const lastEligibleDay =
+      purchase.expiresOn === undefined
+        ? availableDays
+        : Math.min(
+            availableDays,
+            elapsedDayForDeadline(purchase.expiresOn, input.now)
+          );
     for (
       let elapsedDays = firstEligibleDay;
-      elapsedDays <= availableDays;
+      elapsedDays <= lastEligibleDay;
       elapsedDays += 1
     ) {
       if (earnedTokensAt(elapsedDays) - spentTokens >= purchase.tokenCost) {
@@ -297,6 +320,7 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
   );
 
   const projection = calculateHolidayConvoy({
+    startingTokens: input.startingTokens,
     dailyBattles: input.battlesPerDay,
     daysPlayed: effectivePlayDays,
     coal: input.coal,
@@ -309,6 +333,7 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
   const projectedTokens = projection.grossTokens - purchaseSchedule.spentTokens;
 
   return {
+    startingTokens: projection.startingTokens,
     effectivePlayDays,
     missionTokens: projection.missionTokens,
     resourceTokens: projection.resourceTokens,
@@ -351,6 +376,7 @@ export function projectTokenTimeline(
   const purchaseSchedule = schedulePurchases(input);
 
   const base = calculateHolidayConvoy({
+    startingTokens: input.startingTokens,
     dailyBattles: input.battlesPerDay,
     daysPlayed: 0,
     coal: input.coal,
@@ -400,7 +426,10 @@ export function projectTokenTimeline(
       playDaysElapsed,
       cumulativeTokens: Math.max(
         0,
-        base.totalResourceTokens + dailyTokens * playDaysElapsed - spentTokens
+        base.startingTokens +
+          base.totalResourceTokens +
+          dailyTokens * playDaysElapsed -
+          spentTokens
       )
     };
   };
@@ -454,7 +483,7 @@ export function projectTokenTimeline(
         {
           dateIso: dateIsoBeforeReferenceStart(input.now),
           playDaysElapsed: 0,
-          cumulativeTokens: 0
+          cumulativeTokens: base.startingTokens
         },
         ...points
       ]
@@ -503,11 +532,26 @@ function buildPurchaseRequests(input: ProjectionInput): PurchaseRequest[] {
         name: `Doubloon pack (${pack.update})`,
         tokenCost: pack.tokenCost,
         releaseDate: pack.releaseDate,
+        expiresOn:
+          index + 1 < holidayConvoyEvent.doubloonPacks.length
+            ? isoDateBefore(
+                holidayConvoyEvent.doubloonPacks[index + 1].releaseDate
+              )
+            : holidayConvoyEvent.spendingPeriod.endsOn,
         dateIsApproximate: pack.releaseDateApproximate
       })
     );
 
-  return [...shipPurchases, ...packPurchases];
+  // Packs disappear when their update ends. Treat them as deadlines ahead of
+  // the non-expiring ship goals so the schedule never spends their tokens on a
+  // ship first and then recommends buying an expired pack later.
+  return [...packPurchases, ...shipPurchases];
+}
+
+function isoDateBefore(dateIso: string): string {
+  return new Date(Date.UTC(...parseIsoDate(dateIso)) - 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 }
 
 function calculateEffectivePlayDays(
@@ -557,6 +601,13 @@ function elapsedDayForDate(dateIso: string, now?: Date): number {
   }
 
   return Math.floor((target - referenceStart) / 86_400_000) + 1;
+}
+
+function elapsedDayForDeadline(dateIso: string, now?: Date): number {
+  const target = Date.UTC(...parseIsoDate(dateIso));
+  return target < getReferenceStartUtc(now)
+    ? -1
+    : elapsedDayForDate(dateIso, now);
 }
 
 export function getReferenceStartUtc(now = new Date()): number {

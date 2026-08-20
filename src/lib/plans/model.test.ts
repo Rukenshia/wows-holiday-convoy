@@ -78,7 +78,8 @@ describe('projection input mapping', () => {
       selectedShipIds: [firstShipOffer.id]
     });
 
-    const input = toProjectionInput(plan);
+    const input = toProjectionInput(plan, 12500);
+    expect(input.startingTokens).toBe(12500);
     expect(input.battlesPerDay).toBe(3);
     expect(input.doubloonPacks).toBe(0);
     expect(input.selectedShipIds).toEqual([firstShipOffer.id]);

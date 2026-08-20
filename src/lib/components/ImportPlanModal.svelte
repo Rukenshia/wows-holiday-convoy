@@ -11,18 +11,22 @@
   let {
     name,
     inputs,
+    startingTokens,
     canAdd,
     onImport,
     onDismiss
   }: {
     name: string;
     inputs: PlanInputs;
+    startingTokens: number;
     canAdd: boolean;
     onImport: () => void;
     onDismiss: () => void;
   } = $props();
 
-  let projection = $derived(projectHolidayConvoy(toProjectionInput(inputs)));
+  let projection = $derived(
+    projectHolidayConvoy(toProjectionInput(inputs, startingTokens))
+  );
   let scheduledDoubloonPackSpend = $derived(
     scheduledSpend(projection.purchaseSchedule.purchases, 'doubloonPack')
   );
@@ -147,6 +151,7 @@
 
     <div class="mt-4 border-t border-white/15 pt-4">
       <TokenBreakdownBar
+        startingTokens={projection.startingTokens}
         missionTokens={projection.missionTokens}
         resourceTokens={projection.resourceTokens}
         doubloonPackCost={scheduledDoubloonPackSpend}

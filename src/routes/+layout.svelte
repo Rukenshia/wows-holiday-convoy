@@ -8,6 +8,39 @@
 </script>
 
 <div class="relative flex min-h-screen flex-col">
+  <a
+    href="https://whaling.in.fkn.space"
+    target="_blank"
+    rel="noopener noreferrer"
+    class="group relative z-20 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 border-b border-amber-200/25 bg-cyan-950/85 px-4 py-2.5 text-center backdrop-blur-sm transition hover:border-amber-200/50 hover:bg-cyan-900/85 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber-300"
+  >
+    <span
+      class="heading text-xs font-medium uppercase tracking-wider text-cyan-100/85 sm:text-sm"
+    >
+      <svg
+        viewBox="0 0 22 12"
+        aria-hidden="true"
+        class="pennant mr-1.5 inline-block h-3 w-auto -translate-y-px drop-shadow"
+      >
+        <path d="M0 0 L22 6 L0 12 Z" fill="#fcd34d" />
+        <path d="M0 0 L11 3 L11 9 L0 12 Z" fill="#f59e0b" />
+      </svg>
+      Looking to plan your
+      <span class="text-amber-300">11th&nbsp;Anniversary</span> rewards?
+      <span
+        class="font-bold text-white underline decoration-amber-300/50 decoration-2 underline-offset-4 transition group-hover:decoration-amber-300"
+      >
+        Check out Warship Whaling
+      </span>
+      <span
+        aria-hidden="true"
+        class="inline-block transition-transform group-hover:translate-x-1"
+      >
+        →
+      </span>
+    </span>
+  </a>
+
   <div class="fixed inset-0 -z-10">
     <div
       class="absolute inset-0 bg-cover bg-bottom"
@@ -34,7 +67,7 @@
           Calculate rewards for the Holiday Convoy event
         </p>
         <a
-          href="https://blog.worldofwarships.com/blog/holiday-convoy-sets-sail"
+          href="https://worldofwarships.eu/en/news/general-news/holiday-convoy-six-months-of-rewards/"
           target="_blank"
           rel="noopener noreferrer"
           class="heading mt-5 inline-flex items-center gap-2 border border-cyan-200/35 bg-cyan-950/45 px-4 py-2 text-sm font-semibold uppercase text-cyan-50/90 shadow-lg backdrop-blur-sm transition hover:border-cyan-100/60 hover:bg-cyan-900/60 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
@@ -62,3 +95,26 @@
     </a>
   </footer>
 </div>
+
+<style>
+  .pennant {
+    transform-origin: left center;
+    animation: flutter 2.6s ease-in-out infinite;
+  }
+
+  @keyframes flutter {
+    0%,
+    100% {
+      transform: skewY(0deg);
+    }
+    50% {
+      transform: skewY(-5deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pennant {
+      animation: none;
+    }
+  }
+</style>

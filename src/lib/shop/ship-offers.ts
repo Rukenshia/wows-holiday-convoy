@@ -92,18 +92,19 @@ export const configuredShipOffers = [
   },
   {
     id: 1511001,
-    name: 'Unannounced ship 1',
-    nation: undefined,
+    name: 'New Jersey',
+    nation: 'USA',
     tier: 10,
-    type: undefined,
+    type: 'Battleship',
     rarity: 'Epic',
     tokenCost: 400000,
     availableUpdate: '15.11',
+    image: '/ships/NewJersey.png',
     releaseDate: '2026-12-02'
   },
   {
     id: 1511002,
-    name: 'Unannounced ship 2',
+    name: 'Rodina',
     nation: undefined,
     tier: 10,
     type: undefined,
@@ -114,24 +115,26 @@ export const configuredShipOffers = [
   },
   {
     id: 1511003,
-    name: 'Unannounced ship 3',
-    nation: undefined,
+    name: 'Tōgasa',
+    nation: 'JAP',
     tier: 10,
-    type: undefined,
+    type: 'Battleship',
     rarity: 'Rare',
     tokenCost: 140000,
     availableUpdate: '15.11',
+    image: '/ships/Togasa.png',
     releaseDate: '2026-12-02'
   },
   {
     id: 1511004,
-    name: 'Unannounced ship 4',
-    nation: undefined,
+    name: 'Latouche-Tréville',
+    nation: 'FRA',
     tier: 10,
-    type: undefined,
+    type: 'Cruiser',
     rarity: 'Rare',
     tokenCost: 140000,
     availableUpdate: '15.11',
+    image: '/ships/Latouche.png',
     releaseDate: '2026-12-02'
   }
 ] satisfies ConfiguredShipOffer[];

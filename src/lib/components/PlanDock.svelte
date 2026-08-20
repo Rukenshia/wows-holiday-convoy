@@ -17,6 +17,7 @@
   import { readStringState, writeStringState } from '$lib/persistent-ui-state';
   import { planColor, toProjectionInput } from '$lib/plans/model';
   import { planStore } from '$lib/plans/store.svelte';
+  import { tokenBalanceStore } from '$lib/token-balance.svelte';
 
   let {
     onPlanSelected
@@ -54,7 +55,7 @@
 
   let comparisons = $derived(
     planStore.plans.map((plan) => {
-      const input = toProjectionInput(plan);
+      const input = toProjectionInput(plan, tokenBalanceStore.currentTokens);
       const projection = projectHolidayConvoy(input);
       return {
         plan,
@@ -118,7 +119,8 @@
         ? timeline
             .flatMap((point) =>
               point.playDaysElapsed === 0 &&
-              point.cumulativeTokens === projection.totalResourceTokens
+              point.cumulativeTokens ===
+                projection.startingTokens + projection.totalResourceTokens
                 ? [
                     {
                       dateIso: point.dateIso,
@@ -239,6 +241,7 @@
     {#if dockTab === 'breakdown'}
       <div class="mt-3">
         <TokenBreakdownBar
+          startingTokens={activeProjection.startingTokens}
           missionTokens={activeProjection.missionTokens}
           resourceTokens={activeProjection.resourceTokens}
           doubloonPackCost={activeDoubloonPackSpend}

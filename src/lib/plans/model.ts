@@ -105,8 +105,12 @@ export function nextColorIndex(plans: Plan[]): number {
   return plans.length % planPalette.length;
 }
 
-export function toProjectionInput(plan: PlanInputs): ProjectionInput {
+export function toProjectionInput(
+  plan: PlanInputs,
+  startingTokens = 0
+): ProjectionInput {
   return {
+    startingTokens,
     battlesPerDay: plan.dailyBattles,
     paceMode: plan.paceMode,
     daysPerWeek: plan.daysPerWeek,
