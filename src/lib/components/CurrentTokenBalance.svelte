@@ -20,8 +20,9 @@
           Current token balance
         </div>
         <p class="mt-1 text-sm text-cyan-50/65">
-          Enter the tokens you already earned or have. This starting balance is
-          applied to every plan.
+          Enter your current unspent tokens. Every plan adds this balance to
+          future earnings from the remaining event days. Tokens earned earlier
+          are not added automatically.
         </p>
       </div>
     </div>

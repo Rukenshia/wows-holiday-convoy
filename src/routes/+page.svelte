@@ -17,12 +17,13 @@
   import ShareLinkModal from '$lib/components/ShareLinkModal.svelte';
   import ShipPurchaseToggle from '$lib/components/ShipPurchaseToggle.svelte';
   import Title from '$lib/components/Title.svelte';
-  import { earningDays, holidayConvoyEvent } from '$lib/calculator/event';
+  import { holidayConvoyEvent } from '$lib/calculator/event';
   import { shortcutValue } from '$lib/calculator/conversion-shortcuts';
   import { formatNumber } from '$lib/calculator/format';
   import { goalCost as calculateGoalCost } from '$lib/calculator/recommendations';
   import {
     calculateDailyTokens,
+    getDefaultAvailableDays,
     projectHolidayConvoy,
     type ScheduledPurchase
   } from '$lib/calculator/tokens';
@@ -66,6 +67,7 @@
   // Re-enable when Wargaming's stats-by-date API is reliable again.
   const battleAverageImportEnabled = false;
   const daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
+  const availableDays = getDefaultAvailableDays();
   const shipOfferGroups = groupShipOffersByUpdate(shipShopOffers);
 
   let selectedBattlePeriod = $state<BattlePeriodDays>(30);
@@ -201,6 +203,13 @@
   }
 
   const otherDisclosureKey = 'purchase:other';
+
+  // Saved and shared plans may contain more days than are still available.
+  $effect(() => {
+    if (plan.totalDays > availableDays) {
+      plan.totalDays = availableDays;
+    }
+  });
 
   $effect(() => {
     planStore.persist();
@@ -837,7 +846,7 @@
             <div
               class="heading mb-2 flex items-center justify-between text-sm font-semibold uppercase text-cyan-100/80"
             >
-              <span>Days you can play</span>
+              <span>Days you can still play</span>
               <span
                 class="flex border border-white/20 text-[0.7rem] tracking-wide"
               >
@@ -871,16 +880,16 @@
                 {/each}
               </div>
               <span class="mt-1 block text-sm text-cyan-50/55">
-                Days per week you'll play.
+                Days per week you'll play during the remaining earning period.
               </span>
             {:else}
               <CurrencyInput
                 id="total-days"
-                label="Total days"
+                label="Remaining days you plan to play"
                 bind:value={plan.totalDays}
                 min={0}
-                max={earningDays}
-                help={`Up to ${formatNumber(earningDays)} earning days remain until the event ends.`}
+                max={availableDays}
+                help={`Up to ${formatNumber(availableDays)} earning days remain. Add tokens you already have under Current token balance.`}
                 hideLabel
               />
             {/if}
