@@ -3,6 +3,7 @@
 
   import wallpaper from '$lib/assets/wallpaper_anniversary.jpeg';
   import convoy from '$lib/assets/convoy.svg';
+  import bmcLogo from '$lib/assets/bmc-logo.svg';
 
   let { children }: { children?: import('svelte').Snippet } = $props();
 </script>
@@ -66,15 +67,26 @@
         >
           Calculate rewards for the Holiday Convoy event
         </p>
-        <a
-          href="https://worldofwarships.eu/en/news/general-news/holiday-convoy-six-months-of-rewards/"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="heading mt-5 inline-flex items-center gap-2 border border-cyan-200/35 bg-cyan-950/45 px-4 py-2 text-sm font-semibold uppercase text-cyan-50/90 shadow-lg backdrop-blur-sm transition hover:border-cyan-100/60 hover:bg-cyan-900/60 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
-        >
-          Full event details &amp; rules
-          <span aria-hidden="true">↗</span>
-        </a>
+        <div class="mt-5 flex flex-wrap items-center justify-center gap-3">
+          <a
+            href="https://worldofwarships.eu/en/news/general-news/holiday-convoy-six-months-of-rewards/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="heading inline-flex items-center gap-2 border border-cyan-200/35 bg-cyan-950/45 px-4 py-2 text-sm font-semibold uppercase text-cyan-50/90 shadow-lg backdrop-blur-sm transition hover:border-cyan-100/60 hover:bg-cyan-900/60 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
+          >
+            Full event details &amp; rules
+            <span aria-hidden="true">↗</span>
+          </a>
+          <a
+            href="https://buymeacoffee.com/rukenshia"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="heading inline-flex items-center gap-2 border border-amber-200/35 bg-amber-400/15 px-4 py-2 text-sm font-semibold uppercase text-amber-50 shadow-lg backdrop-blur-sm transition hover:border-amber-200/60 hover:bg-amber-300/20 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
+            <img src={bmcLogo} alt="" class="h-4 w-4" />
+            Buy me a coffee
+          </a>
+        </div>
       </header>
 
       {@render children?.()}

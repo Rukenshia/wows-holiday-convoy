@@ -204,13 +204,6 @@
 
   const otherDisclosureKey = 'purchase:other';
 
-  // Saved and shared plans may contain more days than are still available.
-  $effect(() => {
-    if (plan.totalDays > availableDays) {
-      plan.totalDays = availableDays;
-    }
-  });
-
   $effect(() => {
     planStore.persist();
   });
@@ -535,10 +528,6 @@
             What do you want to buy?
             {#snippet subtitle()}
               Pick your convoy goals first.
-              <span class="text-amber-200"
-                >Prices, exact ships, and availability dates are preliminary and
-                subject to change.</span
-              >
             {/snippet}
           </Title>
         </div>
@@ -885,13 +874,23 @@
             {:else}
               <CurrencyInput
                 id="total-days"
-                label="Remaining days you plan to play"
+                label="Planned play days"
                 bind:value={plan.totalDays}
                 min={0}
-                max={availableDays}
+                max={Math.max(plan.totalDays, availableDays)}
                 help={`Up to ${formatNumber(availableDays)} earning days remain. Add tokens you already have under Current token balance.`}
-                hideLabel
-              />
+              >
+                {#snippet hint()}
+                  {#if plan.totalDays > availableDays}
+                    Your plan keeps {formatNumber(plan.totalDays)} play days; only
+                    {formatNumber(projection.effectivePlayDays)} remaining days count
+                    toward future earnings.
+                  {:else}
+                    {formatNumber(projection.effectivePlayDays)} play days count toward
+                    future earnings.
+                  {/if}
+                {/snippet}
+              </CurrencyInput>
             {/if}
           </div>
         </div>
