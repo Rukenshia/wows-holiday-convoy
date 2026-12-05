@@ -101,15 +101,6 @@
             <img src={bmcLogo} alt="" class="h-4 w-4" />
             Buy me a coffee
           </a>
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="heading inline-flex items-center gap-2 border border-cyan-200/35 bg-cyan-950/45 px-4 py-2 text-sm font-semibold uppercase text-cyan-50/90 shadow-lg backdrop-blur-sm transition hover:border-cyan-100/60 hover:bg-cyan-900/60 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
-          >
-            {@render githubMark()}
-            View on GitHub
-          </a>
         </div>
       </header>
 
@@ -129,15 +120,17 @@
     >
       Buy me a coffee
     </a>
-    ·
-    <a
-      href={GITHUB_URL}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="text-cyan-200/90 underline decoration-cyan-300/40 underline-offset-2 transition hover:text-cyan-100"
-    >
-      Source on GitHub
-    </a>
+    <div class="mt-3">
+      <a
+        href={GITHUB_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="heading inline-flex items-center gap-2 border border-cyan-200/35 bg-cyan-950/45 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50/90 transition hover:border-cyan-100/60 hover:bg-cyan-900/60 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
+      >
+        {@render githubMark()}
+        View on GitHub
+      </a>
+    </div>
   </footer>
 </div>
 
