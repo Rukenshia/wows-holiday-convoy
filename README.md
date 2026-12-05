@@ -46,3 +46,9 @@ commit the result.
 `s3://in.fkn.space/wows-holiday-convoy/` (with `--delete`) and invalidates CloudFront
 distribution `E20BIVYUH54JBQ`, which serves `convoy.in.fkn.space`. It asks for
 confirmation before touching the bucket.
+
+## License
+
+The code is licensed under the [GNU General Public License v3.0](LICENSE). World of
+Warships names, ship images and other game assets belong to Wargaming and are not
+covered by this license.
