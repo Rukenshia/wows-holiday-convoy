@@ -7,21 +7,21 @@
   import type { ResourceKind } from '$lib/calculator/event';
 
   let {
-    startingTokens = 0,
+    startingTokens,
     missionTokens,
     resourceTokens,
-    doubloonPackCost = 0,
-    shipPurchaseCost = 0,
+    doubloonPackCost,
+    shipPurchaseCost,
     net,
-    netLabel = 'Tokens available'
+    netLabel
   }: {
-    startingTokens?: number;
+    startingTokens: number;
     missionTokens: number;
     resourceTokens: Record<ResourceKind, number>;
-    doubloonPackCost?: number;
-    shipPurchaseCost?: number;
+    doubloonPackCost: number;
+    shipPurchaseCost: number;
     net: number;
-    netLabel?: string;
+    netLabel: string;
   } = $props();
 
   interface Segment {

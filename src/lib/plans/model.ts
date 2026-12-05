@@ -60,6 +60,7 @@ const STORAGE_VERSION = 1;
 
 export const PLANS_STORAGE_KEY = 'wows-holiday-convoy:plans';
 export const MAX_PLANS = 6;
+export const MAX_PLAN_NAME_LENGTH = 24;
 export const planPalette = [
   '#22d3ee',
   '#fb923c',
@@ -71,6 +72,11 @@ export const planPalette = [
 
 export function planColor(plan: Pick<Plan, 'colorIndex'>): string {
   return planPalette[plan.colorIndex % planPalette.length];
+}
+
+/** Battles per day as shown to the player; 5 is the top tier and reads "5+". */
+export function battlesLabel(dailyBattles: number): string {
+  return dailyBattles >= 5 ? '5+' : `${dailyBattles}`;
 }
 
 export function defaultPlanInputs(now?: Date): PlanInputs {
@@ -201,7 +207,7 @@ export function sanitizePlan(value: unknown, now?: Date): Plan | null {
 
   return {
     id: raw.id,
-    name: raw.name,
+    name: raw.name.slice(0, MAX_PLAN_NAME_LENGTH),
     colorIndex: clampNumber(raw.colorIndex, 0, Number.MAX_SAFE_INTEGER, 0),
     dailyBattles: clampNumber(raw.dailyBattles, 0, 99, 5),
     battleStyle: isBattleStyle(raw.battleStyle) ? raw.battleStyle : 'max',

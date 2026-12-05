@@ -24,18 +24,19 @@
 
   let trackerVisible = $state(true);
 
-  function updateTrackerVisibility(): void {
+  // The bar appears once the dock's goal tracker scrolls out of view. The
+  // sentinel is a 1px element at the tracker's top edge.
+  $effect(() => {
     if (watch === undefined) {
       return;
     }
 
-    const rect = watch.getBoundingClientRect();
-    trackerVisible = rect.bottom > 0 && rect.top < window.innerHeight;
-  }
+    const observer = new IntersectionObserver(([entry]) => {
+      trackerVisible = entry.isIntersecting;
+    });
+    observer.observe(watch);
 
-  $effect(() => {
-    void watch;
-    updateTrackerVisibility();
+    return () => observer.disconnect();
   });
 
   let progressPercent = $derived(
@@ -57,11 +58,6 @@
     });
   }
 </script>
-
-<svelte:window
-  onscroll={updateTrackerVisibility}
-  onresize={updateTrackerVisibility}
-/>
 
 {#if goalCost > 0 && !trackerVisible}
   <div
@@ -116,29 +112,3 @@
     </button>
   </div>
 {/if}
-
-<style>
-  @keyframes goal-pulse {
-    0% {
-      color: #fff;
-      text-shadow: 0 0 14px rgba(165, 243, 252, 0.8);
-      transform: scale(1.04);
-    }
-
-    100% {
-      text-shadow: 0 0 0 rgba(165, 243, 252, 0);
-      transform: scale(1);
-    }
-  }
-
-  .goal-pulse {
-    display: inline-block;
-    animation: goal-pulse 0.6s ease-out;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .goal-pulse {
-      animation: none;
-    }
-  }
-</style>

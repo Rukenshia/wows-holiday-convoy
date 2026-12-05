@@ -1,23 +1,21 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { slide } from 'svelte/transition';
+  import { onDestroy, onMount } from 'svelte';
   import Box from './Box.svelte';
   import ComparisonChart, { type ChartSeries } from './ComparisonChart.svelte';
   import GoalTracker from './GoalTracker.svelte';
+  import Modal from './Modal.svelte';
   import PlanCard from './PlanCard.svelte';
-  import TokenBreakdownBar from './TokenBreakdownBar.svelte';
+  import ProjectionSummary from './ProjectionSummary.svelte';
   import { formatNumber, formatShortDate } from '$lib/calculator/format';
   import {
-    projectHolidayConvoy,
-    projectTokenTimeline,
     type ProjectionResult,
     type ScheduledPurchase,
     type TimelinePoint
   } from '$lib/calculator/tokens';
   import { readStringState, writeStringState } from '$lib/persistent-ui-state';
-  import { planColor, toProjectionInput } from '$lib/plans/model';
+  import { planColor } from '$lib/plans/model';
+  import { projections } from '$lib/plans/projections.svelte';
   import { planStore } from '$lib/plans/store.svelte';
-  import { tokenBalanceStore } from '$lib/token-balance.svelte';
 
   let {
     onPlanSelected
@@ -53,34 +51,9 @@
     confirmingClear = false;
   }
 
-  let comparisons = $derived(
-    planStore.plans.map((plan) => {
-      const input = toProjectionInput(plan, tokenBalanceStore.currentTokens);
-      const projection = projectHolidayConvoy(input);
-      return {
-        plan,
-        projection,
-        timeline: projectTokenTimeline(input, { sampleEveryDays: 1 })
-      };
-    })
-  );
+  let comparisons = $derived(projections.all);
 
-  let activeProjection = $derived(
-    comparisons.find(({ plan }) => plan.id === planStore.activeId)
-      ?.projection ?? comparisons[0].projection
-  );
-
-  let series = $derived(
-    comparisons.map(
-      ({ plan, projection, timeline }): ChartSeries => ({
-        id: plan.id,
-        name: plan.name,
-        color: planColor(plan),
-        points: timeline,
-        markers: chartMarkers(projection, timeline)
-      })
-    )
-  );
+  let activeProjection = $derived(projections.active.projection);
 
   let activePurchases = $derived(activeProjection.purchaseSchedule.purchases);
   let hasSchedule = $derived(activePurchases.length > 0);
@@ -96,10 +69,25 @@
     ...(hasSchedule ? [{ id: 'schedule' as DockTab, label: 'Schedule' }] : []),
     { id: 'chart', label: 'Chart' }
   ]);
-  let activeDoubloonPackSpend = $derived(
-    scheduledSpend(activePurchases, 'doubloonPack')
-  );
-  let activeShipSpend = $derived(scheduledSpend(activePurchases, 'ship'));
+
+  // Timelines are the expensive part, so they are only built while a chart is
+  // actually on screen.
+  let series = $derived.by((): ChartSeries[] => {
+    if (dockTab !== 'chart' && !chartOpen) {
+      return [];
+    }
+
+    return comparisons.map(({ plan, input, projection }) => {
+      const timeline = projections.timeline(input);
+      return {
+        id: plan.id,
+        name: plan.name,
+        color: planColor(plan),
+        points: timeline,
+        markers: chartMarkers(projection, timeline)
+      };
+    });
+  });
 
   function purchaseDateLabel(purchase: ScheduledPurchase): string {
     if (purchase.dateIso === null) {
@@ -159,19 +147,6 @@
     }
   }
 
-  function scheduledSpend(
-    purchases: ScheduledPurchase[],
-    kind: ScheduledPurchase['kind']
-  ): number {
-    return purchases.reduce(
-      (total, purchase) =>
-        purchase.kind === kind && purchase.affordable
-          ? total + purchase.tokenCost
-          : total,
-      0
-    );
-  }
-
   onMount(() => {
     selectedTab = readStringState<DockTab>(
       dockTabStorageKey,
@@ -179,6 +154,10 @@
       dockTabOptions
     );
     tabStateReady = true;
+  });
+
+  onDestroy(() => {
+    clearTimeout(confirmingClearTimeout);
   });
 </script>
 
@@ -240,23 +219,7 @@
 
     {#if dockTab === 'breakdown'}
       <div class="mt-3">
-        <TokenBreakdownBar
-          startingTokens={activeProjection.startingTokens}
-          missionTokens={activeProjection.missionTokens}
-          resourceTokens={activeProjection.resourceTokens}
-          doubloonPackCost={activeDoubloonPackSpend}
-          shipPurchaseCost={activeShipSpend}
-          net={activeProjection.projectedTokens}
-          netLabel="Projected tokens"
-        />
-        <div
-          class="mt-3 flex items-center justify-between text-sm text-cyan-50/70"
-        >
-          <span>Credits if unused</span>
-          <span class="font-semibold text-white">
-            {formatNumber(activeProjection.leftoverCredits)}
-          </span>
-        </div>
+        <ProjectionSummary projection={activeProjection} />
       </div>
     {:else if dockTab === 'schedule'}
       <div class="mt-3 space-y-2">
@@ -300,32 +263,13 @@
 </Box>
 
 {#if chartOpen}
-  <div class="fixed inset-0 z-40 flex items-center justify-center p-4">
-    <button
-      type="button"
-      class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"
-      onclick={() => (chartOpen = false)}
-      aria-label="Close chart"
-    ></button>
-    <div
-      class="relative w-full max-w-3xl border border-white/20 bg-slate-900 p-5 sm:p-7"
-      transition:slide={{ duration: 150 }}
-    >
-      <div class="flex items-center justify-between">
-        <span class="heading text-lg font-bold uppercase text-white">
-          Compare plans
-        </span>
-        <button
-          type="button"
-          class="heading border border-white/20 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50/75 transition hover:bg-white/10"
-          onclick={() => (chartOpen = false)}
-        >
-          Close
-        </button>
-      </div>
-      <div class="mt-4">
-        <ComparisonChart {series} />
-      </div>
+  <Modal
+    title="Compare plans"
+    onClose={() => (chartOpen = false)}
+    width="max-w-3xl"
+  >
+    <div class="mt-4">
+      <ComparisonChart {series} />
     </div>
-  </div>
+  </Modal>
 {/if}

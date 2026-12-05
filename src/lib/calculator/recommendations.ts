@@ -12,9 +12,10 @@ import {
   calculateShipPurchaseCost,
   clampWholeNumber,
   getDefaultAvailableDays,
+  projectEarnings,
   projectHolidayConvoy,
   snapResourceConversionAmount,
-  type ProjectionResult,
+  type EarningsProjection,
   type ScheduledPurchase
 } from './tokens';
 import {
@@ -63,9 +64,20 @@ export interface ConversionRecommendation {
 export interface GapRecommendations {
   goalCost: number;
   gap: number;
-  projection: ProjectionResult;
+  earnings: EarningsProjection;
   playMore: PlayMoreRecommendation | null;
   conversion: ConversionRecommendation | null;
+}
+
+export interface GapRecommendationOptions {
+  now?: Date;
+  startingTokens?: number;
+  /** Earnings for `plan`, when the caller already has them. */
+  earnings?: EarningsProjection;
+}
+
+interface PlayMoreCandidate extends PlayMoreRecommendation {
+  changes: Partial<PlanInputs>;
 }
 
 const singleResourceOrder: ResourceKind[] = ['coal', 'steel', 'researchPoints'];
@@ -88,33 +100,22 @@ export function goalCost(plan: PlanInputs, now?: Date): number {
   );
 }
 
-export function goalGap(
-  plan: PlanInputs,
-  now?: Date,
-  startingTokens = 0
-): number {
-  const projection = projectHolidayConvoy(
-    toGoalProjectionInput(plan, now, startingTokens)
-  );
-  return Math.max(0, goalCost(plan, now) - projection.grossTokens);
-}
-
 export function buildGapRecommendations(
   plan: PlanInputs,
-  now?: Date,
-  startingTokens = 0
+  options: GapRecommendationOptions = {}
 ): GapRecommendations {
-  const projection = projectHolidayConvoy(
-    toGoalProjectionInput(plan, now, startingTokens)
-  );
+  const { now, startingTokens = 0 } = options;
+  const earnings =
+    options.earnings ??
+    projectEarnings(toGoalProjectionInput(plan, now, startingTokens));
   const cost = goalCost(plan, now);
-  const gap = Math.max(0, cost - projection.grossTokens);
+  const gap = Math.max(0, cost - earnings.grossTokens);
 
   return {
     goalCost: cost,
     gap,
-    projection,
-    playMore: recommendPlayMore(plan, gap, now, startingTokens),
+    earnings,
+    playMore: recommendPlayMore(plan, gap, { ...options, earnings }),
     conversion: recommendConversion(plan, gap)
   };
 }
@@ -122,18 +123,19 @@ export function buildGapRecommendations(
 export function recommendPlayMore(
   plan: PlanInputs,
   gap: number,
-  now?: Date,
-  startingTokens = 0
+  options: GapRecommendationOptions = {}
 ): PlayMoreRecommendation | null {
   if (gap <= 0) {
     return null;
   }
 
-  const baseProjection = projectHolidayConvoy(
-    toGoalProjectionInput(plan, now, startingTokens)
-  );
-  const targetCost = baseProjection.grossTokens + gap;
-  const candidates: PlayMoreRecommendation[] = [];
+  const { now, startingTokens = 0 } = options;
+  const baseGrossTokens = (
+    options.earnings ??
+    projectEarnings(toGoalProjectionInput(plan, now, startingTokens))
+  ).grossTokens;
+  const targetCost = baseGrossTokens + gap;
+  const candidates: PlayMoreCandidate[] = [];
   const currentBattles = Math.max(0, Math.floor(plan.dailyBattles));
 
   for (const preset of battleStylePresets) {
@@ -149,7 +151,7 @@ export function recommendPlayMore(
           battleStyle: preset.id
         },
         'battleTier',
-        baseProjection,
+        baseGrossTokens,
         targetCost,
         now,
         startingTokens
@@ -165,7 +167,7 @@ export function recommendPlayMore(
           plan,
           { daysPerWeek: days },
           'daysPerWeek',
-          baseProjection,
+          baseGrossTokens,
           targetCost,
           now,
           startingTokens
@@ -181,7 +183,7 @@ export function recommendPlayMore(
           plan,
           { totalDays: days },
           'totalDays',
-          baseProjection,
+          baseGrossTokens,
           targetCost,
           now,
           startingTokens
@@ -194,12 +196,12 @@ export function recommendPlayMore(
   const sufficient = useful
     .filter((candidate) => candidate.closesGap)
     .sort((a, b) => a.addedTokens - b.addedTokens)[0];
+  const chosen =
+    sufficient ?? useful.sort((a, b) => b.addedTokens - a.addedTokens)[0];
 
-  if (sufficient !== undefined) {
-    return sufficient;
-  }
-
-  return useful.sort((a, b) => b.addedTokens - a.addedTokens)[0] ?? null;
+  return chosen === undefined
+    ? null
+    : withLastGoalDate(chosen, plan, now, startingTokens);
 }
 
 export function recommendConversion(
@@ -287,28 +289,45 @@ function buildPlayMoreCandidate(
   plan: PlanInputs,
   changes: Partial<PlanInputs>,
   kind: PlayMoreRecommendation['kind'],
-  baseProjection: ProjectionResult,
+  baseGrossTokens: number,
   targetCost: number,
   now?: Date,
   startingTokens = 0
-): PlayMoreRecommendation {
+): PlayMoreCandidate {
   const candidatePlan = { ...plan, ...changes };
-  const projection = projectHolidayConvoy(
+  // Earnings only: scheduling every candidate's purchases is the expensive part
+  // and is only needed for the candidate that gets recommended.
+  const earnings = projectEarnings(
     toGoalProjectionInput(candidatePlan, now, startingTokens)
   );
 
   return {
     kind,
-    addedTokens: Math.max(
-      0,
-      projection.grossTokens - baseProjection.grossTokens
-    ),
-    closesGap: projection.grossTokens >= targetCost,
-    lastGoalDateIso: lastGoalDate(projection.purchaseSchedule.purchases),
+    changes,
+    addedTokens: Math.max(0, earnings.grossTokens - baseGrossTokens),
+    closesGap: earnings.grossTokens >= targetCost,
+    lastGoalDateIso: null,
     targetDailyBattles: changes.dailyBattles,
     targetBattleStyle: changes.battleStyle,
     targetDaysPerWeek: changes.daysPerWeek,
     targetTotalDays: changes.totalDays
+  };
+}
+
+function withLastGoalDate(
+  candidate: PlayMoreCandidate,
+  plan: PlanInputs,
+  now?: Date,
+  startingTokens = 0
+): PlayMoreRecommendation {
+  const { changes, ...recommendation } = candidate;
+  const projection = projectHolidayConvoy(
+    toGoalProjectionInput({ ...plan, ...changes }, now, startingTokens)
+  );
+
+  return {
+    ...recommendation,
+    lastGoalDateIso: lastGoalDate(projection.purchaseSchedule.purchases)
   };
 }
 

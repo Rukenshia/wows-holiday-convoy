@@ -1,8 +1,8 @@
 import { browser } from '$app/environment';
 import { clampWholeNumber } from '$lib/calculator/tokens';
+import { readStorage, writeStorage } from '$lib/storage';
 
-export const TOKEN_BALANCE_STORAGE_KEY =
-  'wows-holiday-convoy:current-token-balance';
+const TOKEN_BALANCE_STORAGE_KEY = 'wows-holiday-convoy:current-token-balance';
 
 export function sanitizeTokenBalance(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -34,7 +34,7 @@ class TokenBalanceStore {
     }
 
     this.currentTokens = parseStoredTokenBalance(
-      localStorage.getItem(TOKEN_BALANCE_STORAGE_KEY)
+      readStorage(TOKEN_BALANCE_STORAGE_KEY)
     );
     this.loaded = true;
   }
@@ -44,14 +44,10 @@ class TokenBalanceStore {
       return;
     }
 
-    try {
-      localStorage.setItem(
-        TOKEN_BALANCE_STORAGE_KEY,
-        JSON.stringify(sanitizeTokenBalance(this.currentTokens))
-      );
-    } catch {
-      // Storage may be unavailable; the balance still works for this session.
-    }
+    writeStorage(
+      TOKEN_BALANCE_STORAGE_KEY,
+      JSON.stringify(sanitizeTokenBalance(this.currentTokens))
+    );
   }
 }
 

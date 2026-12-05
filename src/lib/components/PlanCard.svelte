@@ -2,7 +2,12 @@
   import { formatNumber } from '$lib/calculator/format';
   import { goalCost } from '$lib/calculator/recommendations';
   import type { ProjectionResult } from '$lib/calculator/tokens';
-  import { planColor, type Plan } from '$lib/plans/model';
+  import {
+    battlesLabel,
+    MAX_PLAN_NAME_LENGTH,
+    planColor,
+    type Plan
+  } from '$lib/plans/model';
   import { shareUi } from '$lib/plans/share-ui.svelte';
   import { planStore } from '$lib/plans/store.svelte';
 
@@ -28,15 +33,7 @@
     onSelect?.();
   }
 
-  function onCardKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      select();
-    }
-  }
-
-  function startRename(event: MouseEvent): void {
-    event.stopPropagation();
+  function startRename(): void {
     confirmingDelete = false;
     draftName = plan.name;
     renaming = true;
@@ -53,6 +50,8 @@
     if (event.key === 'Enter') {
       commitRename();
     } else if (event.key === 'Escape') {
+      // Handled here: keep an enclosing modal (the mobile sheet) open.
+      event.preventDefault();
       renaming = false;
     }
   }
@@ -81,9 +80,7 @@
     node.select();
   }
 
-  let battlesLabel = $derived(
-    plan.dailyBattles >= 5 ? '5+' : `${plan.dailyBattles}`
-  );
+  let battles = $derived(battlesLabel(plan.dailyBattles));
   let selectedShipsLabel = $derived(
     plan.selectedShipIds.length === 0
       ? ''
@@ -100,19 +97,23 @@
 </script>
 
 <div
-  class={`border transition ${
+  class={`relative border transition ${
     active
       ? 'border-cyan-200 bg-white/10'
       : 'border-white/15 bg-slate-950/35 hover:bg-white/5'
   }`}
 >
-  <div
-    role="button"
-    tabindex="0"
-    class="w-full cursor-pointer px-3 py-2.5 text-left"
+  <!-- Stretched select button: the whole card is clickable without nesting
+       other controls inside it. -->
+  <button
+    type="button"
+    class="absolute inset-0 z-0 w-full cursor-pointer outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-cyan-200"
     onclick={select}
-    onkeydown={onCardKeydown}
-  >
+    aria-pressed={active}
+    aria-label={`Select plan ${plan.name}`}
+  ></button>
+
+  <div class="pointer-events-none relative z-10 px-3 py-2.5">
     <div class="flex items-baseline justify-between gap-3">
       <span
         class="heading flex min-w-0 items-center gap-2 text-sm font-semibold uppercase text-cyan-50"
@@ -127,10 +128,9 @@
             bind:value={draftName}
             onblur={commitRename}
             onkeydown={onRenameKeydown}
-            onclick={(event) => event.stopPropagation()}
             use:focusInput
-            maxlength={24}
-            class="heading w-full bg-transparent text-sm font-semibold uppercase text-cyan-50 outline-none"
+            maxlength={MAX_PLAN_NAME_LENGTH}
+            class="heading pointer-events-auto w-full bg-transparent text-sm font-semibold uppercase text-cyan-50 outline-none"
             aria-label="Plan name"
           />
         {:else}
@@ -138,7 +138,7 @@
           {#if active}
             <button
               type="button"
-              class="shrink-0 text-cyan-50/50 transition hover:text-cyan-50"
+              class="pointer-events-auto shrink-0 text-cyan-50/50 transition hover:text-cyan-50"
               onclick={startRename}
               aria-label="Rename plan"
             >
@@ -147,6 +147,7 @@
                 viewBox="0 0 20 20"
                 fill="currentColor"
                 class="h-3.5 w-3.5"
+                aria-hidden="true"
               >
                 <path
                   d="M17.414 2.586a2 2 0 0 0-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 0 0 0-2.828Z"
@@ -173,16 +174,14 @@
 
     {#if active}
       <div class="mt-1.5 text-xs text-cyan-50/50">
-        {battlesLabel} battles/day · {formatNumber(
-          projection.effectivePlayDays
-        )} days
+        {battles} battles/day · {formatNumber(projection.effectivePlayDays)} days
         {selectedShipsLabel}
       </div>
     {/if}
   </div>
 
   {#if active}
-    <div class="flex gap-1.5 border-t border-white/10 px-3 py-2">
+    <div class="relative z-10 flex gap-1.5 border-t border-white/10 px-3 py-2">
       {#if planStore.canAdd}
         <button
           type="button"

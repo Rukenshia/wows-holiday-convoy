@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { createPlan, defaultPlanInputs } from './model';
+import { base64UrlDecode, base64UrlEncode } from './base64url';
+import { createPlan, defaultPlanInputs, MAX_PLAN_NAME_LENGTH } from './model';
 import { decodeSharedPlan, encodePlanForSharing } from './share';
 
 const beforeEvent = new Date('2026-06-20T12:00:00Z');
+
+function encodePayload(payload: unknown): string {
+  return base64UrlEncode(JSON.stringify(payload));
+}
+
+describe('base64url codec', () => {
+  it('round-trips text that needs escaping and padding', () => {
+    const value = 'a+b/c?== ünïcode 🚢';
+    const encoded = base64UrlEncode(value);
+
+    expect(encoded).not.toMatch(/[+/=]/);
+    expect(base64UrlDecode(encoded)).toBe(value);
+  });
+});
 
 describe('sharing a plan', () => {
   it('round-trips a plan through encode/decode', () => {
@@ -14,8 +29,7 @@ describe('sharing a plan', () => {
       selectedShipIds: []
     });
 
-    const encoded = encodePlanForSharing(plan);
-    const decoded = decodeSharedPlan(encoded);
+    const decoded = decodeSharedPlan(encodePlanForSharing(plan));
 
     expect(decoded).not.toBeNull();
     expect(decoded?.name).toBe('Weekend push');
@@ -25,17 +39,18 @@ describe('sharing a plan', () => {
   });
 
   it('defaults missing owned fields from partial v1 share links', () => {
-    const payload = {
-      v: 1,
-      name: 'Partial link',
-      inputs: {
-        ...defaultPlanInputs(beforeEvent),
-        ownedCoal: undefined,
-        ownedSteel: undefined,
-        ownedResearchPoints: undefined
-      }
-    };
-    const decoded = decodeSharedPlan(base64UrlEncode(JSON.stringify(payload)));
+    const decoded = decodeSharedPlan(
+      encodePayload({
+        v: 1,
+        name: 'Partial link',
+        inputs: {
+          ...defaultPlanInputs(beforeEvent),
+          ownedCoal: undefined,
+          ownedSteel: undefined,
+          ownedResearchPoints: undefined
+        }
+      })
+    );
 
     expect(decoded?.inputs.ownedCoal).toBeNull();
     expect(decoded?.inputs.ownedSteel).toBeNull();
@@ -44,40 +59,63 @@ describe('sharing a plan', () => {
 
   it('clamps tampered out-of-range values on decode', () => {
     const plan = createPlan('Aggressive', 0, defaultPlanInputs(beforeEvent));
-    const encoded = encodePlanForSharing(plan);
-    const json = JSON.parse(
-      Buffer.from(
-        encoded.replace(/-/g, '+').replace(/_/g, '/'),
-        'base64'
-      ).toString('utf-8')
-    );
+    const json = JSON.parse(base64UrlDecode(encodePlanForSharing(plan)));
     json.inputs.dailyBattles = 500;
     json.inputs.doubloonPackChoices = { '15.7': 'planned', nope: 'bought' };
-    const tampered = base64UrlEncode(JSON.stringify(json));
 
-    const decoded = decodeSharedPlan(tampered);
+    const decoded = decodeSharedPlan(encodePayload(json));
+
     expect(decoded?.inputs.dailyBattles).toBe(99);
     expect(decoded?.inputs.doubloonPackChoices).toEqual({ '15.7': 'planned' });
+  });
+
+  it('ignores identity fields smuggled into the shared inputs', () => {
+    const decoded = decodeSharedPlan(
+      encodePayload({
+        v: 1,
+        name: 'Real name',
+        inputs: { ...defaultPlanInputs(beforeEvent), name: 'Spoofed', id: 'x' }
+      })
+    );
+
+    expect(decoded?.name).toBe('Real name');
+  });
+
+  it('truncates over-long plan names', () => {
+    const decoded = decodeSharedPlan(
+      encodePayload({
+        v: 1,
+        name: 'x'.repeat(MAX_PLAN_NAME_LENGTH + 20),
+        inputs: defaultPlanInputs(beforeEvent)
+      })
+    );
+
+    expect(decoded?.name).toHaveLength(MAX_PLAN_NAME_LENGTH);
+  });
+
+  it('rejects oversized payloads before decoding them', () => {
+    const huge = base64UrlEncode(
+      JSON.stringify({ v: 1, name: 'x', inputs: { padding: 'y'.repeat(8192) } })
+    );
+
+    expect(decodeSharedPlan(huge)).toBeNull();
   });
 
   it('rejects garbage and malformed input', () => {
     expect(decodeSharedPlan('not-base64!!!')).toBeNull();
     expect(decodeSharedPlan(base64UrlEncode('not json'))).toBeNull();
-    expect(decodeSharedPlan(base64UrlEncode(JSON.stringify({})))).toBeNull();
+    expect(decodeSharedPlan(encodePayload({}))).toBeNull();
   });
 
   it('rejects unsupported payload versions', () => {
-    const payload = { v: 2, name: 'x', inputs: defaultPlanInputs(beforeEvent) };
     expect(
-      decodeSharedPlan(base64UrlEncode(JSON.stringify(payload)))
+      decodeSharedPlan(
+        encodePayload({
+          v: 2,
+          name: 'x',
+          inputs: defaultPlanInputs(beforeEvent)
+        })
+      )
     ).toBeNull();
   });
 });
-
-function base64UrlEncode(value: string): string {
-  return Buffer.from(value, 'utf-8')
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-}

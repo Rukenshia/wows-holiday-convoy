@@ -9,6 +9,12 @@ import {
   purchasableDoubloonPackUpdates
 } from './doubloon-packs';
 import { shipShopOffers } from '$lib/shop/generated-ship-offers';
+import {
+  DAY_MS,
+  isoDateToUtcMs,
+  utcDayStart,
+  utcMsToIsoDate
+} from '$lib/dates';
 
 export interface CalculatorInput {
   startingTokens?: number;
@@ -51,7 +57,7 @@ export interface ProjectionInput {
   now?: Date;
 }
 
-export interface ProjectionResult {
+export interface EarningsProjection {
   startingTokens: number;
   effectivePlayDays: number;
   missionTokens: number;
@@ -60,6 +66,9 @@ export interface ProjectionResult {
   grossTokens: number;
   doubloonPackCost: number;
   shipPurchaseCost: number;
+}
+
+export interface ProjectionResult extends EarningsProjection {
   projectedTokens: number;
   leftoverCredits: number;
   purchaseSchedule: PurchaseSchedule;
@@ -95,17 +104,6 @@ interface PurchaseRequest {
   expiresOn?: string;
   dateIsApproximate?: boolean;
 }
-
-export const defaultCalculatorInput: CalculatorInput = {
-  startingTokens: 0,
-  dailyBattles: 5,
-  daysPlayed: earningDays,
-  coal: 0,
-  steel: 0,
-  researchPoints: 0,
-  doubloonPacks: 0,
-  selectedShipIds: []
-};
 
 export function calculateDailyTokens(dailyBattles: number): number {
   const reward = [...holidayConvoyEvent.dailyBattleRewards]
@@ -228,6 +226,20 @@ export function calculateShipPurchaseCost(
   );
 }
 
+/** Tokens the schedule actually spends on purchases of one kind. */
+export function scheduledSpend(
+  purchases: readonly ScheduledPurchase[],
+  kind: ScheduledPurchase['kind']
+): number {
+  return purchases.reduce(
+    (total, purchase) =>
+      purchase.kind === kind && purchase.affordable
+        ? total + purchase.tokenCost
+        : total,
+    0
+  );
+}
+
 export function schedulePurchases(input: ProjectionInput): PurchaseSchedule {
   const purchases = buildPurchaseRequests(input);
   const availableDays = getDefaultAvailableDays(input.now);
@@ -318,7 +330,11 @@ export function schedulePurchases(input: ProjectionInput): PurchaseSchedule {
   };
 }
 
-export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
+/**
+ * Token earnings for a plan, without scheduling purchases. Cheap enough to run
+ * once per candidate when searching for a recommendation.
+ */
+export function projectEarnings(input: ProjectionInput): EarningsProjection {
   const availableDays = getDefaultAvailableDays(input.now);
   const daysPerWeek = clampDaysPerWeek(input.daysPerWeek);
   const effectivePlayDays = calculateEffectivePlayDays(
@@ -340,8 +356,6 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
     ).length,
     selectedShipIds: input.selectedShipIds ?? []
   });
-  const purchaseSchedule = schedulePurchases(input);
-  const projectedTokens = projection.grossTokens - purchaseSchedule.spentTokens;
 
   return {
     startingTokens: projection.startingTokens,
@@ -351,7 +365,17 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
     totalResourceTokens: projection.totalResourceTokens,
     grossTokens: projection.grossTokens,
     doubloonPackCost: projection.doubloonPackCost,
-    shipPurchaseCost: projection.shipPurchaseCost,
+    shipPurchaseCost: projection.shipPurchaseCost
+  };
+}
+
+export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
+  const earnings = projectEarnings(input);
+  const purchaseSchedule = schedulePurchases(input);
+  const projectedTokens = earnings.grossTokens - purchaseSchedule.spentTokens;
+
+  return {
+    ...earnings,
     projectedTokens,
     leftoverCredits: projectedTokens * holidayConvoyEvent.leftoverCreditRate,
     purchaseSchedule
@@ -580,58 +604,39 @@ function createPlayDaysAfter(
 
 function dateIsoForElapsedDay(elapsedDays: number, now?: Date): string {
   const dateOffset = Math.max(0, elapsedDays - 1);
-  return new Date(getReferenceStartUtc(now) + dateOffset * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
+  return utcMsToIsoDate(getReferenceStartUtc(now) + dateOffset * DAY_MS);
 }
 
 function dateIsoBeforeReferenceStart(now?: Date): string {
-  return new Date(getReferenceStartUtc(now) - 86_400_000)
-    .toISOString()
-    .slice(0, 10);
+  return utcMsToIsoDate(getReferenceStartUtc(now) - DAY_MS);
 }
 
 function elapsedDayForDate(dateIso: string, now?: Date): number {
-  const target = Date.UTC(...parseIsoDate(dateIso));
+  const target = isoDateToUtcMs(dateIso);
   const referenceStart = getReferenceStartUtc(now);
   if (target <= referenceStart) {
     return 0;
   }
 
-  return Math.floor((target - referenceStart) / 86_400_000) + 1;
+  return Math.floor((target - referenceStart) / DAY_MS) + 1;
 }
 
 function elapsedDayForDeadline(dateIso: string, now?: Date): number {
-  const target = Date.UTC(...parseIsoDate(dateIso));
+  const target = isoDateToUtcMs(dateIso);
   return target < getReferenceStartUtc(now)
     ? -1
     : elapsedDayForDate(dateIso, now);
 }
 
-export function getReferenceStartUtc(now = new Date()): number {
-  const start = Date.UTC(
-    ...parseIsoDate(holidayConvoyEvent.earningPeriod.startsOn)
-  );
-  const today = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate()
-  );
-  return Math.max(start, today);
+function getReferenceStartUtc(now = new Date()): number {
+  const start = isoDateToUtcMs(holidayConvoyEvent.earningPeriod.startsOn);
+  return Math.max(start, utcDayStart(now));
 }
 
 export function getDefaultAvailableDays(now = new Date()): number {
-  const start = Date.UTC(
-    ...parseIsoDate(holidayConvoyEvent.earningPeriod.startsOn)
-  );
-  const end = Date.UTC(
-    ...parseIsoDate(holidayConvoyEvent.earningPeriod.endsOn)
-  );
-  const today = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate()
-  );
+  const start = isoDateToUtcMs(holidayConvoyEvent.earningPeriod.startsOn);
+  const end = isoDateToUtcMs(holidayConvoyEvent.earningPeriod.endsOn);
+  const today = utcDayStart(now);
 
   if (today < start) {
     return earningDays;
@@ -641,7 +646,7 @@ export function getDefaultAvailableDays(now = new Date()): number {
     return 0;
   }
 
-  return Math.floor((end - today) / 86_400_000) + 1;
+  return Math.floor((end - today) / DAY_MS) + 1;
 }
 
 export function clampWholeNumber(
@@ -650,9 +655,4 @@ export function clampWholeNumber(
   max: number
 ): number {
   return Math.min(Math.max(Math.floor(value), min), max);
-}
-
-function parseIsoDate(value: string): [number, number, number] {
-  const [year, month, day] = value.split('-').map(Number);
-  return [year, month - 1, day];
 }

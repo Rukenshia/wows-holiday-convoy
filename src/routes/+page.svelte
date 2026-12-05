@@ -1,15 +1,17 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { slide } from 'svelte/transition';
   import coalIcon from '$lib/assets/coal.svg';
   import steelIcon from '$lib/assets/steel.svg';
   import researchPointsIcon from '$lib/assets/research_points.svg';
   import dubloonIcon from '$lib/assets/dubloon.svg';
   import Box from '$lib/components/Box.svelte';
+  import BuyMeACoffee from '$lib/components/BuyMeACoffee.svelte';
+  import Chevron from '$lib/components/Chevron.svelte';
   import CurrencyInput from '$lib/components/CurrencyInput.svelte';
   import CurrentTokenBalance from '$lib/components/CurrentTokenBalance.svelte';
   import EventCountdown from '$lib/components/EventCountdown.svelte';
   import ImportPlanModal from '$lib/components/ImportPlanModal.svelte';
+  import Modal from '$lib/components/Modal.svelte';
   import PlanDock from '$lib/components/PlanDock.svelte';
   import PlanStatusBar from '$lib/components/PlanStatusBar.svelte';
   import DoubloonPackPlanner from '$lib/components/DoubloonPackPlanner.svelte';
@@ -28,62 +30,34 @@
   import {
     calculateDailyTokens,
     getDefaultAvailableDays,
-    projectHolidayConvoy,
     type ScheduledPurchase
   } from '$lib/calculator/tokens';
   import {
     readDisclosureOpen,
     writeDisclosureOpen
   } from '$lib/persistent-ui-state';
+  import { currentTime } from '$lib/current-time.svelte';
   import {
     battleStylePresets,
     createPlan,
     nextColorIndex,
     planColor,
-    toProjectionInput,
     type BattleStyle,
     type PlanInputs
   } from '$lib/plans/model';
   import { decodeSharedPlan } from '$lib/plans/share';
   import { shareUi } from '$lib/plans/share-ui.svelte';
+  import { projections } from '$lib/plans/projections.svelte';
   import { planStore } from '$lib/plans/store.svelte';
   import { tokenBalanceStore } from '$lib/token-balance.svelte';
   import {
     shipShopOffers,
     type ShipShopOffer
   } from '$lib/shop/generated-ship-offers';
-  import {
-    battlePeriodOptions,
-    cleanWargamingAuthUrl,
-    createWargamingLoginUrl,
-    fetchAverageBattlesPerDay,
-    isWargamingSessionValid,
-    parseWargamingSessionFromHref,
-    wowsRealmOptions,
-    type AverageBattlesResult,
-    type BattlePeriodDays,
-    type WargamingSession,
-    type WowsRealm
-  } from '$lib/wargaming/battles';
 
-  const sessionStorageKey = 'wows-holiday-convoy:wargaming-session';
-  const realmStorageKey = 'wows-holiday-convoy:wargaming-realm';
-  // Re-enable when Wargaming's stats-by-date API is reliable again.
-  const battleAverageImportEnabled = false;
   const daysOfWeek = [1, 2, 3, 4, 5, 6, 7];
-  const availableDays = getDefaultAvailableDays();
   const shipOfferGroups = groupShipOffersByUpdate(shipShopOffers);
 
-  let selectedBattlePeriod = $state<BattlePeriodDays>(30);
-  let selectedRealm = $state<WowsRealm>('eu');
-  let wargamingSession = $state<WargamingSession | null>(null);
-  let battleAverage = $state<AverageBattlesResult | null>(null);
-  let wargamingError = $state<string | null>(null);
-  let isChoosingRealm = $state(false);
-  let pendingRealmChoice = $state<WowsRealm | null>(null);
-  let isConnecting = $state(false);
-  let isFetchingBattleAverage = $state(false);
-  let showAccountSettings = $state(false);
   let mobileDockOpen = $state(false);
   let sharedPlanPreview = $state<{ name: string; inputs: PlanInputs } | null>(
     null
@@ -94,14 +68,12 @@
   let otherSectionOpen = $state(false);
   let purchaseDisclosureReady = $state(false);
   let purchaseDisclosureInitialized = $state(false);
+  let disclosurePlanId: string | null = null;
 
   let plan = $derived(planStore.active);
-  let projection = $derived(
-    projectHolidayConvoy(
-      toProjectionInput(plan, tokenBalanceStore.currentTokens)
-    )
-  );
-  let activeGoalCost = $derived(calculateGoalCost(plan));
+  let projection = $derived(projections.active.projection);
+  let availableDays = $derived(getDefaultAvailableDays(currentTime.now));
+  let activeGoalCost = $derived(calculateGoalCost(plan, currentTime.now));
   let activeGoalGap = $derived(
     Math.max(0, activeGoalCost - projection.grossTokens)
   );
@@ -146,34 +118,38 @@
     })
   );
 
-  // Re-initialize purchase groups on plan changes; stored disclosure state wins,
-  // otherwise selected/default groups start open.
+  // Re-initialize purchase groups when the active plan changes (or once the
+  // stored disclosure state is readable); stored state wins, otherwise
+  // selected/default groups start open.
   $effect(() => {
-    void planStore.activeId;
-    void purchaseDisclosureReady;
-    untrack(() => {
-      const selected = planStore.active.selectedShipIds;
-      const open: Record<string, boolean> = {};
-      shipOfferGroups.forEach((group, index) => {
-        const defaultOpen =
-          index === 0 ||
-          group.offers.some((offer) => selected.includes(offer.id));
-        open[group.availableUpdate] = purchaseDisclosureReady
-          ? readDisclosureOpen(
-              shipGroupDisclosureKey(group.availableUpdate),
-              defaultOpen
-            )
-          : defaultOpen;
-      });
-      shipGroupOpen = open;
-      const defaultOtherOpen =
-        plannedDoubloonPackUpdates(planStore.active.doubloonPackChoices)
-          .length > 0;
-      otherSectionOpen = purchaseDisclosureReady
-        ? readDisclosureOpen(otherDisclosureKey, defaultOtherOpen)
-        : defaultOtherOpen;
-      purchaseDisclosureInitialized = purchaseDisclosureReady;
+    const planId = planStore.activeId;
+    const ready = purchaseDisclosureReady;
+    if (!ready || disclosurePlanId === planId) {
+      return;
+    }
+
+    disclosurePlanId = planId;
+    // The plan's own fields must not re-trigger this: only a plan switch resets
+    // the disclosures.
+    const activePlan = untrack(() => planStore.active);
+    const open: Record<string, boolean> = {};
+    shipOfferGroups.forEach((group, index) => {
+      const defaultOpen =
+        index === 0 ||
+        group.offers.some((offer) =>
+          activePlan.selectedShipIds.includes(offer.id)
+        );
+      open[group.availableUpdate] = readDisclosureOpen(
+        shipGroupDisclosureKey(group.availableUpdate),
+        defaultOpen
+      );
     });
+    shipGroupOpen = open;
+    otherSectionOpen = readDisclosureOpen(
+      otherDisclosureKey,
+      plannedDoubloonPackUpdates(activePlan.doubloonPackChoices).length > 0
+    );
+    purchaseDisclosureInitialized = true;
   });
 
   function selectedCountInGroup(offers: ShipShopOffer[]): number {
@@ -218,38 +194,15 @@
   });
 
   $effect(() => {
-    void tokenBalanceStore.currentTokens;
     tokenBalanceStore.persist();
   });
 
-  const connectedAccountName = $derived(
-    wargamingSession === null
-      ? null
-      : (wargamingSession.nickname ?? `Account ${wargamingSession.accountId}`)
-  );
-
   onMount(() => {
+    currentTime.start();
     planStore.load();
     tokenBalanceStore.load();
     purchaseDisclosureReady = true;
-    selectedRealm = readStoredRealm();
     handleSharedPlanFromHref();
-    const returnedSession = parseWargamingSessionFromHref(window.location.href);
-
-    if (returnedSession !== null) {
-      wargamingSession = returnedSession;
-      saveSession(returnedSession);
-      cleanAuthParams();
-      return;
-    }
-
-    const storedSession = readStoredSession();
-    if (isWargamingSessionValid(storedSession)) {
-      wargamingSession = storedSession;
-      return;
-    }
-
-    clearSession();
   });
 
   function handleSharedPlanFromHref(): void {
@@ -282,64 +235,6 @@
 
   function dismissSharedPlan(): void {
     sharedPlanPreview = null;
-  }
-
-  function toggleWargamingConnect(): void {
-    isChoosingRealm = !isChoosingRealm;
-    pendingRealmChoice = null;
-    wargamingError = null;
-  }
-
-  async function openWargamingLogin(realm: WowsRealm): Promise<void> {
-    isConnecting = true;
-    wargamingError = null;
-    localStorage.setItem(realmStorageKey, realm);
-
-    try {
-      const loginUrl = await createWargamingLoginUrl({
-        realm,
-        redirectUri: getRedirectUri()
-      });
-      window.location.assign(loginUrl);
-    } catch (error) {
-      wargamingError = getErrorMessage(error);
-      isConnecting = false;
-    }
-  }
-
-  async function fetchBattleAverage(): Promise<void> {
-    if (!isWargamingSessionValid(wargamingSession)) {
-      clearSession();
-      wargamingError = 'Connect Wargaming before using your recent average.';
-      return;
-    }
-
-    isFetchingBattleAverage = true;
-    wargamingError = null;
-
-    try {
-      battleAverage = await fetchAverageBattlesPerDay({
-        accountId: wargamingSession.accountId,
-        accessToken: wargamingSession.accessToken,
-        periodDays: selectedBattlePeriod,
-        realm: selectedRealm
-      });
-      const tier = rewardTierForBattles(battleAverage.averageBattlesPerDay);
-      planStore.active.dailyBattles = tier;
-      planStore.active.battleStyle = battleStyleForTier(tier);
-    } catch (error) {
-      wargamingError = getErrorMessage(error);
-    } finally {
-      isFetchingBattleAverage = false;
-    }
-  }
-
-  function disconnectWargaming(): void {
-    clearSession();
-    battleAverage = null;
-    isChoosingRealm = false;
-    pendingRealmChoice = null;
-    showAccountSettings = false;
   }
 
   function selectBattleStyle(style: BattleStyle): void {
@@ -422,86 +317,6 @@
     );
   }
 
-  function updateBattlePeriod(event: Event): void {
-    selectedBattlePeriod = Number(
-      (event.currentTarget as HTMLSelectElement).value
-    ) as BattlePeriodDays;
-  }
-
-  async function selectWargamingRealm(realm: WowsRealm): Promise<void> {
-    pendingRealmChoice = realm;
-    selectedRealm = realm;
-    localStorage.setItem(realmStorageKey, realm);
-    clearSession();
-    battleAverage = null;
-    await openWargamingLogin(realm);
-  }
-
-  function readStoredSession(): WargamingSession | null {
-    try {
-      const rawSession = localStorage.getItem(sessionStorageKey);
-      return rawSession === null
-        ? null
-        : (JSON.parse(rawSession) as WargamingSession);
-    } catch {
-      return null;
-    }
-  }
-
-  function saveSession(session: WargamingSession): void {
-    localStorage.setItem(sessionStorageKey, JSON.stringify(session));
-  }
-
-  function clearSession(): void {
-    wargamingSession = null;
-    localStorage.removeItem(sessionStorageKey);
-  }
-
-  function readStoredRealm(): WowsRealm {
-    const realm = localStorage.getItem(realmStorageKey);
-    return isWowsRealm(realm) ? realm : 'eu';
-  }
-
-  function isWowsRealm(value: unknown): value is WowsRealm {
-    return wowsRealmOptions.some((option) => option.value === value);
-  }
-
-  function getRedirectUri(): string {
-    return cleanWargamingAuthUrl(window.location.href);
-  }
-
-  function cleanAuthParams(): void {
-    window.history.replaceState(
-      {},
-      '',
-      cleanWargamingAuthUrl(window.location.href)
-    );
-  }
-
-  function rewardTierForBattles(battles: number): number {
-    if (battles >= 5) {
-      return 5;
-    }
-    if (battles >= 3) {
-      return 3;
-    }
-    return 1;
-  }
-
-  function battleStyleForTier(tier: number): BattleStyle {
-    if (tier >= 5) {
-      return 'max';
-    }
-    if (tier >= 3) {
-      return 'steady';
-    }
-    return 'casual';
-  }
-
-  function getErrorMessage(error: unknown): string {
-    return error instanceof Error ? error.message : 'Wargaming request failed.';
-  }
-
   function dailyTokenPayoff(battles: number): string {
     return `${formatNumber(calculateDailyTokens(battles))} tokens`;
   }
@@ -513,22 +328,6 @@
   >
     {step}
   </span>
-{/snippet}
-
-{#snippet groupChevron()}
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 20 20"
-    fill="currentColor"
-    class="h-3.5 w-3.5 text-cyan-50/60 transition-transform group-open:rotate-180"
-    aria-hidden="true"
-  >
-    <path
-      fill-rule="evenodd"
-      d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z"
-      clip-rule="evenodd"
-    />
-  </svg>
 {/snippet}
 
 <div class="space-y-6">
@@ -615,7 +414,7 @@
                         {selectedInGroup} selected
                       </span>
                     {/if}
-                    {@render groupChevron()}
+                    <Chevron />
                   </h3>
                   <hr class="border-0 border-t border-cyan-100/20" />
                 </summary>
@@ -662,7 +461,7 @@
                   {doubloonPackChoiceCount} marked
                 </span>
               {/if}
-              {@render groupChevron()}
+              <Chevron />
             </h3>
             <hr class="border-0 border-t border-cyan-100/20" />
           </summary>
@@ -707,102 +506,7 @@
               class="heading mb-3 flex flex-wrap items-center justify-between gap-2 text-sm font-semibold uppercase text-cyan-100/80"
             >
               <span>Battles per day</span>
-              {#if battleAverageImportEnabled}
-                <span class="flex gap-2">
-                  {#if wargamingSession === null}
-                    <button
-                      type="button"
-                      class="heading border border-cyan-100/25 bg-cyan-200/15 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50 transition hover:bg-cyan-200/25 disabled:cursor-wait disabled:opacity-60"
-                      onclick={toggleWargamingConnect}
-                      disabled={isConnecting}
-                    >
-                      {isChoosingRealm ? 'Cancel' : 'Use my average'}
-                    </button>
-                  {:else}
-                    <button
-                      type="button"
-                      class="heading border border-cyan-100/25 bg-cyan-200 px-3 py-1.5 text-xs font-semibold uppercase text-slate-950 transition hover:bg-cyan-100 disabled:cursor-wait disabled:opacity-60"
-                      onclick={fetchBattleAverage}
-                      disabled={isFetchingBattleAverage}
-                    >
-                      {isFetchingBattleAverage
-                        ? 'Fetching...'
-                        : 'Use my average'}
-                    </button>
-                    <button
-                      type="button"
-                      class="heading border border-cyan-100/20 bg-white/5 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50/70 transition hover:bg-white/10"
-                      onclick={() =>
-                        (showAccountSettings = !showAccountSettings)}
-                    >
-                      Account
-                    </button>
-                  {/if}
-                </span>
-              {/if}
             </div>
-
-            {#if battleAverageImportEnabled && wargamingSession === null && isChoosingRealm}
-              <div
-                class="mb-3 border border-white/15 bg-slate-950/30 p-4"
-                transition:slide={{ duration: 200 }}
-              >
-                <div
-                  class="heading mb-2 text-sm font-semibold uppercase text-cyan-100/85"
-                >
-                  Which region is your account on?
-                </div>
-                <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  {#each wowsRealmOptions as option (option.value)}
-                    <button
-                      class={`border px-3 py-3 text-sm font-semibold transition ${pendingRealmChoice === option.value ? 'border-cyan-200 bg-cyan-200 text-slate-950' : 'border-white/20 bg-slate-950/45 text-cyan-50 hover:bg-white/10'}`}
-                      type="button"
-                      onclick={() => selectWargamingRealm(option.value)}
-                      disabled={isConnecting}
-                    >
-                      {option.label}
-                    </button>
-                  {/each}
-                </div>
-                <p class="mt-2 text-sm text-cyan-50/55">
-                  Connect your Wargaming account to apply your recent battle
-                  average.
-                </p>
-              </div>
-            {/if}
-
-            {#if battleAverageImportEnabled && wargamingSession !== null && showAccountSettings}
-              <div
-                class="mb-3 border border-white/15 bg-slate-950/30 p-4"
-                transition:slide={{ duration: 200 }}
-              >
-                <p class="text-sm text-cyan-50/65">
-                  Connected as {connectedAccountName}.
-                </p>
-                <label class="mt-3 block">
-                  <span
-                    class="heading mb-2 block text-xs font-semibold uppercase text-cyan-100/75"
-                    >History window</span
-                  >
-                  <select
-                    value={selectedBattlePeriod}
-                    onchange={updateBattlePeriod}
-                    class="w-full border border-white/20 bg-slate-950/45 px-3 py-2 text-sm font-semibold text-white outline-none transition focus:border-cyan-200/80"
-                  >
-                    {#each battlePeriodOptions as days (days)}
-                      <option value={days}>{days} days</option>
-                    {/each}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  class="heading mt-3 border border-cyan-100/20 bg-white/5 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50/70 transition hover:bg-white/10"
-                  onclick={disconnectWargaming}
-                >
-                  Disconnect
-                </button>
-              </div>
-            {/if}
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {#each battleStylePresets as style (style.id)}
@@ -821,21 +525,6 @@
                 </button>
               {/each}
             </div>
-
-            {#if battleAverageImportEnabled && battleAverage !== null}
-              <p class="mt-2 text-sm text-cyan-50/65">
-                You played {battleAverage.totalBattles} battles over the last
-                {battleAverage.days} days. The {plan.dailyBattles === 5
-                  ? '5+'
-                  : plan.dailyBattles}
-                daily battles option was applied automatically.
-              </p>
-            {/if}
-            {#if battleAverageImportEnabled && wargamingError !== null}
-              <p class="mt-2 text-sm font-semibold text-amber-200">
-                {wargamingError}
-              </p>
-            {/if}
           </div>
 
           <div>
@@ -976,15 +665,7 @@
       <div bind:this={dockTopSentinel} class="h-px" aria-hidden="true"></div>
       <PlanDock />
 
-      <a
-        href="https://buymeacoffee.com/rukenshia"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="w-full heading mt-4 inline-flex items-center gap-2 border border-amber-200/35 bg-amber-200/10 px-3 py-1.5 text-xs font-semibold uppercase text-amber-100/90 transition hover:border-amber-200/60 hover:bg-amber-200/20 hover:text-amber-50"
-      >
-        <span aria-hidden="true">☕</span>
-        Enjoying this? Buy me a coffee
-      </a>
+      <BuyMeACoffee />
     </aside>
   </div>
 
@@ -998,7 +679,7 @@
   </div>
 
   <!-- Spacer so the mobile dock bar never covers content -->
-  <div class="lg:hidden" aria-hidden="true"></div>
+  <div class="h-20 lg:hidden" aria-hidden="true"></div>
 </div>
 
 <!-- Desktop plan status bar -->
@@ -1064,43 +745,18 @@
 
 <!-- Mobile dock sheet -->
 {#if mobileDockOpen}
-  <div class="fixed inset-0 z-30 lg:hidden">
-    <button
-      type="button"
-      class="absolute inset-0 bg-slate-950/70"
-      onclick={() => (mobileDockOpen = false)}
-      aria-label="Close plans"
-    ></button>
-    <div
-      class="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto border-t border-cyan-200/30 bg-slate-950/95"
-      transition:slide={{ duration: 200 }}
+  <div class="lg:hidden">
+    <Modal
+      title="Your plans"
+      align="bottom"
+      onClose={() => (mobileDockOpen = false)}
     >
-      <div class="flex items-center justify-between px-4 pt-3">
-        <span class="heading text-sm font-semibold uppercase text-cyan-100/85">
-          Your plans
-        </span>
-        <button
-          type="button"
-          class="heading border border-white/20 px-3 py-1.5 text-xs font-semibold uppercase text-cyan-50/75 transition hover:bg-white/10"
-          onclick={() => (mobileDockOpen = false)}
-        >
-          Close
-        </button>
-      </div>
       <div class="p-3">
         <PlanDock onPlanSelected={() => (mobileDockOpen = false)} />
 
-        <a
-          href="https://buymeacoffee.com/rukenshia"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="w-full heading mt-4 inline-flex items-center gap-2 border border-amber-200/35 bg-amber-200/10 px-3 py-1.5 text-xs font-semibold uppercase text-amber-100/90 transition hover:border-amber-200/60 hover:bg-amber-200/20 hover:text-amber-50"
-        >
-          <span aria-hidden="true">☕</span>
-          Enjoying this? Buy me a coffee
-        </a>
+        <BuyMeACoffee />
       </div>
-    </div>
+    </Modal>
   </div>
 {/if}
 

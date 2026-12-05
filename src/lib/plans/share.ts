@@ -1,3 +1,4 @@
+import { base64UrlDecode, base64UrlEncode } from './base64url';
 import { sanitizePlan, type Plan, type PlanInputs } from './model';
 
 interface SharedPlanPayloadV1 {
@@ -37,9 +38,16 @@ export function buildShareUrl(plan: Plan): string {
   return url.toString();
 }
 
+/** Share links are tiny; anything larger is not one of ours. */
+const MAX_SHARED_PAYLOAD_LENGTH = 4096;
+
 export function decodeSharedPlan(
   encoded: string
 ): { name: string; inputs: PlanInputs } | null {
+  if (encoded.length > MAX_SHARED_PAYLOAD_LENGTH) {
+    return null;
+  }
+
   let json: string;
   try {
     json = base64UrlDecode(encoded);
@@ -63,14 +71,19 @@ export function decodeSharedPlan(
   }
 
   const raw = payload as Record<string, unknown>;
+  const sharedInputs =
+    typeof raw.inputs === 'object' &&
+    raw.inputs !== null &&
+    !Array.isArray(raw.inputs)
+      ? raw.inputs
+      : {};
+  // Identity fields come last so a payload cannot rename or re-id the plan.
   const sanitized = sanitizePlan({
+    ...sharedInputs,
     id: 'shared-plan',
     colorIndex: 0,
     name:
-      typeof raw.name === 'string' && raw.name !== ''
-        ? raw.name
-        : 'Shared plan',
-    ...(typeof raw.inputs === 'object' && raw.inputs !== null ? raw.inputs : {})
+      typeof raw.name === 'string' && raw.name !== '' ? raw.name : 'Shared plan'
   });
 
   if (sanitized === null) {
@@ -93,24 +106,4 @@ export function decodeSharedPlan(
     selectedShipIds: sanitized.selectedShipIds
   };
   return { name: sanitized.name, inputs };
-}
-
-function base64UrlEncode(value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  let binary = '';
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-
-  return btoa(binary)
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-}
-
-function base64UrlDecode(value: string): string {
-  const padded = value.replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4));
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
 }

@@ -8,8 +8,6 @@
     value = $bindable(0),
     min = 0,
     max,
-    icon,
-    iconAlt = '',
     help,
     hint,
     hideLabel = false,
@@ -22,8 +20,6 @@
     value: number | null;
     min?: number;
     max?: number;
-    icon?: string;
-    iconAlt?: string;
     help?: string;
     hint?: Snippet;
     hideLabel?: boolean;
@@ -122,9 +118,6 @@
   <span
     class={`heading mb-2 flex items-center gap-2 text-sm font-semibold uppercase text-cyan-100/80 ${hideLabel ? 'sr-only' : ''}`}
   >
-    {#if icon}
-      <img src={icon} alt={iconAlt} class="h-5 w-5 object-contain" />
-    {/if}
     {label}
   </span>
   <input

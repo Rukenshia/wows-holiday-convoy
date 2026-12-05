@@ -1,18 +1,10 @@
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig, type UserConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
-type VitestConfig = UserConfig & {
-  test: {
-    include: string[];
-  };
-};
-
-const config = {
+export default defineConfig({
   plugins: [tailwindcss(), sveltekit()],
   test: {
     include: ['src/**/*.test.ts']
   }
-} satisfies VitestConfig;
-
-export default defineConfig(config);
+});

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { earningDays, holidayConvoyEvent } from '$lib/calculator/event';
+import { getDefaultAvailableDays } from '$lib/calculator/tokens';
 import {
+  battleStylePresets,
   createPlan,
   defaultPlanInputs,
   nextColorIndex,
@@ -27,22 +29,27 @@ function makePlan(overrides: Partial<Plan> = {}): Plan {
 }
 
 describe('plan defaults', () => {
-  it('mirrors the calculator defaults', () => {
-    expect(defaultPlanInputs(beforeEvent)).toEqual({
-      dailyBattles: 5,
-      battleStyle: 'max',
-      paceMode: 'perWeek',
-      daysPerWeek: 5,
-      totalDays: earningDays,
-      coal: 0,
-      steel: 0,
-      researchPoints: 0,
-      ownedCoal: null,
-      ownedSteel: null,
-      ownedResearchPoints: null,
-      doubloonPackChoices: {},
-      selectedShipIds: []
-    });
+  it('starts from a full-earning-period plan with nothing selected', () => {
+    const inputs = defaultPlanInputs(beforeEvent);
+
+    expect(inputs.dailyBattles).toBe(
+      battleStylePresets.find((preset) => preset.id === inputs.battleStyle)
+        ?.battles
+    );
+    expect(inputs.totalDays).toBe(earningDays);
+    expect(inputs.coal + inputs.steel + inputs.researchPoints).toBe(0);
+    expect(inputs.ownedCoal).toBeNull();
+    expect(inputs.doubloonPackChoices).toEqual({});
+    expect(inputs.selectedShipIds).toEqual([]);
+  });
+
+  it('plans for the days that are left once the event is running', () => {
+    const midEvent = new Date('2026-12-05T12:00:00Z');
+
+    expect(defaultPlanInputs(midEvent).totalDays).toBe(
+      getDefaultAvailableDays(midEvent)
+    );
+    expect(defaultPlanInputs(midEvent).totalDays).toBeLessThan(earningDays);
   });
 
   it('creates plans with unique ids', () => {

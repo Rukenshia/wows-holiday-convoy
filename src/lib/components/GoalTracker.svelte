@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { createGoalPulse } from './goal-pulse.svelte';
-  import type { ResourceKind } from '$lib/calculator/event';
+  import { resourceLabels, type ResourceKind } from '$lib/calculator/event';
   import { formatNumber, formatShortDate } from '$lib/calculator/format';
   import {
     buildGapRecommendations,
@@ -9,43 +8,36 @@
     type PlayMoreRecommendation
   } from '$lib/calculator/recommendations';
   import { resourceGuideUrls } from '$lib/calculator/resource-guides';
-  import {
-    readDisclosureOpen,
-    writeDisclosureOpen
-  } from '$lib/persistent-ui-state';
+  import { createPersistedDisclosure } from '$lib/persisted-disclosure.svelte';
+  import { currentTime } from '$lib/current-time.svelte';
+  import { battlesLabel } from '$lib/plans/model';
+  import { projections } from '$lib/plans/projections.svelte';
   import { planStore } from '$lib/plans/store.svelte';
   import { tokenBalanceStore } from '$lib/token-balance.svelte';
 
-  const recommendationsDisclosureKey = 'goal-tracker:recommendations';
-
-  const resourceLabels: Record<ResourceKind, string> = {
-    coal: 'coal',
-    steel: 'steel',
-    researchPoints: 'research points'
-  };
-
   let summary = $derived(
-    buildGapRecommendations(
-      planStore.active,
-      undefined,
-      tokenBalanceStore.currentTokens
-    )
+    buildGapRecommendations(planStore.active, {
+      now: currentTime.now,
+      startingTokens: tokenBalanceStore.currentTokens,
+      earnings: projections.active.projection
+    })
   );
-  let recommendationsOpen = $state(false);
-  let disclosureReady = $state(false);
+  const recommendations = createPersistedDisclosure(
+    'goal-tracker:recommendations'
+  );
   let hasGoals = $derived(summary.goalCost > 0);
   let covered = $derived(hasGoals && summary.gap === 0);
   let progressPercent = $derived(
     hasGoals
       ? Math.min(
           100,
-          Math.round((summary.projection.grossTokens / summary.goalCost) * 100)
+          Math.round((summary.earnings.grossTokens / summary.goalCost) * 100)
         )
       : 0
   );
 
   const pulse = createGoalPulse(() => ({
-    tokens: summary.projection.grossTokens,
+    tokens: summary.earnings.grossTokens,
     goal: summary.goalCost
   }));
 
@@ -103,9 +95,7 @@
       const battles =
         recommendation.targetDailyBattles === undefined
           ? ''
-          : recommendation.targetDailyBattles >= 5
-            ? '5+'
-            : `${recommendation.targetDailyBattles}`;
+          : battlesLabel(recommendation.targetDailyBattles);
       return `Play ${battles} battles/day`;
     }
 
@@ -122,7 +112,7 @@
       option.additionalAmount === option.amount
         ? ''
         : ` (${formatNumber(option.amount)} total)`;
-    return `${amount} ${resourceLabels[option.resource]}${total}`;
+    return `${amount} ${resourceLabels[option.resource].toLowerCase()}${total}`;
   }
 
   function conversionStatus(option: ConversionOption): string {
@@ -140,28 +130,9 @@
   const resourceGuides = (
     ['coal', 'steel', 'researchPoints'] as ResourceKind[]
   ).map((resource) => ({
-    label: `How to earn ${resourceLabels[resource]}`,
+    label: `How to earn ${resourceLabels[resource].toLowerCase()}`,
     href: resourceGuideUrls[resource]
   }));
-
-  function saveRecommendationsOpen(event: Event): void {
-    if (!disclosureReady) {
-      return;
-    }
-
-    writeDisclosureOpen(
-      recommendationsDisclosureKey,
-      (event.currentTarget as HTMLDetailsElement).open
-    );
-  }
-
-  onMount(() => {
-    recommendationsOpen = readDisclosureOpen(
-      recommendationsDisclosureKey,
-      recommendationsOpen
-    );
-    disclosureReady = true;
-  });
 </script>
 
 <section class="border-b border-white/15 pb-4">
@@ -175,7 +146,7 @@
           <div
             class={`mt-1 text-2xl font-bold text-white ${pulse.key > 0 ? 'goal-pulse' : ''}`}
           >
-            {formatNumber(summary.projection.grossTokens)}
+            {formatNumber(summary.earnings.grossTokens)}
             <span class="text-base text-cyan-50/45"
               >/ {formatNumber(summary.goalCost)}</span
             >
@@ -217,11 +188,11 @@
   {#if hasGoals && summary.gap > 0}
     <details
       class="pending-recommendations mt-4"
-      bind:open={recommendationsOpen}
-      ontoggle={saveRecommendationsOpen}
+      bind:open={recommendations.open}
+      ontoggle={recommendations.onToggle}
     >
       <summary
-        class="recommendation-summary heading relative cursor-pointer bg-amber-950/35 px-3 py-2 pr-8 text-sm font-semibold uppercase text-cyan-50/75 outline outline-1 -outline-offset-1 outline-amber-300/25 transition hover:text-cyan-50"
+        class="recommendation-summary heading cursor-pointer bg-amber-950/35 px-3 py-2 text-sm font-semibold uppercase text-cyan-50/75 outline outline-1 -outline-offset-1 outline-amber-300/25 transition hover:text-cyan-50"
       >
         Show Recommendations
       </summary>
@@ -320,7 +291,6 @@
                 >
                   These guides show how to stock up on more resources:
                 </div>
-                <!-- eslint-disable svelte/no-navigation-without-resolve -->
                 <ul class="mt-2 space-y-1.5 text-sm">
                   {#each resourceGuides as guide (guide.href)}
                     <li>
@@ -335,7 +305,6 @@
                     </li>
                   {/each}
                 </ul>
-                <!-- eslint-enable svelte/no-navigation-without-resolve -->
               {/if}
 
               {#if summary.conversion.options.length > 0}
@@ -381,30 +350,6 @@
 </section>
 
 <style>
-  @keyframes goal-pulse {
-    0% {
-      color: #fff;
-      text-shadow: 0 0 14px rgba(165, 243, 252, 0.8);
-      transform: scale(1.02);
-    }
-
-    100% {
-      text-shadow: 0 0 0 rgba(165, 243, 252, 0);
-      transform: scale(1);
-    }
-  }
-
-  .goal-pulse {
-    transform-origin: left center;
-    animation: goal-pulse 0.6s ease-out;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .goal-pulse {
-      animation: none;
-    }
-  }
-
   @keyframes recommendations-soft-pulse {
     0%,
     100% {
@@ -425,14 +370,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .pending-recommendations:not([open]) > .recommendation-summary,
-    .pending-recommendations:not([open]) > .recommendation-summary::after {
+    .pending-recommendations:not([open]) > .recommendation-summary {
       animation: none;
-    }
-
-    .pending-recommendations:not([open]) > .recommendation-summary::after {
-      opacity: 0.85;
-      transform: translateY(-50%) scale(0.9);
     }
   }
 </style>

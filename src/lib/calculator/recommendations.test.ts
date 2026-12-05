@@ -6,7 +6,6 @@ import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 import {
   buildGapRecommendations,
   goalCost,
-  goalGap,
   recommendConversion,
   recommendPlayMore
 } from './recommendations';
@@ -43,8 +42,9 @@ describe('goal gap recommendations', () => {
     const plan = makePlan();
 
     expect(goalCost(plan, beforeEvent)).toBe(defaultGoalCost);
-    expect(goalGap(plan, beforeEvent)).toBe(defaultGoalGap);
-    expect(buildGapRecommendations(plan, beforeEvent).gap).toBe(defaultGoalGap);
+    expect(buildGapRecommendations(plan, { now: beforeEvent }).gap).toBe(
+      defaultGoalGap
+    );
   });
 
   it('leaves bought and missed packs out of the goal mid-event', () => {
@@ -66,10 +66,12 @@ describe('goal gap recommendations', () => {
   it('counts the shared existing balance toward every goal', () => {
     const plan = makePlan();
 
-    expect(goalGap(plan, beforeEvent, 10000)).toBe(defaultGoalGap - 10000);
-    expect(buildGapRecommendations(plan, beforeEvent, 10000).gap).toBe(
-      defaultGoalGap - 10000
-    );
+    expect(
+      buildGapRecommendations(plan, {
+        now: beforeEvent,
+        startingTokens: 10000
+      }).gap
+    ).toBe(defaultGoalGap - 10000);
   });
 
   it('recommends the smallest sufficient single play change', () => {
@@ -87,7 +89,7 @@ describe('goal gap recommendations', () => {
         }
       }),
       25800,
-      beforeEvent
+      { now: beforeEvent }
     );
 
     expect(recommendation).toMatchObject({
@@ -110,7 +112,7 @@ describe('goal gap recommendations', () => {
         doubloonPackChoices: plannedPacks(6)
       }),
       500000,
-      beforeEvent
+      { now: beforeEvent }
     );
 
     expect(recommendation).toMatchObject({
@@ -119,6 +121,28 @@ describe('goal gap recommendations', () => {
       addedTokens: 30000,
       closesGap: false
     });
+  });
+
+  it('recommends more total play days in total mode', () => {
+    const recommendation = recommendPlayMore(
+      makePlan({
+        paceMode: 'total',
+        totalDays: 10,
+        selectedShipIds: [],
+        doubloonPackChoices: plannedPacks(2)
+      }),
+      20000,
+      { now: beforeEvent }
+    );
+
+    expect(recommendation?.kind).toBe('totalDays');
+    expect(recommendation?.targetTotalDays).toBeGreaterThan(10);
+    expect(recommendation?.addedTokens).toBeGreaterThan(0);
+  });
+
+  it('recommends nothing when the goal is already covered', () => {
+    expect(recommendPlayMore(makePlan(), 0, { now: beforeEvent })).toBeNull();
+    expect(recommendConversion(makePlan(), 0)).toBeNull();
   });
 });
 

@@ -9,6 +9,8 @@
 </script>
 
 <script lang="ts">
+  import { DAY_MS, isoDateToUtcMs } from '$lib/dates';
+
   let {
     series,
     compact = false
@@ -18,9 +20,16 @@
   } = $props();
 
   let hiddenSeriesIds = $state<string[]>([]);
-  let hiddenSeriesIdSet = $derived(new Set(hiddenSeriesIds));
+  let hiddenSeriesIdSet = $derived(
+    new Set(hiddenSeriesIds.filter((id) => series.some((s) => s.id === id)))
+  );
   let plottedSeries = $derived(
     series.filter((s) => !hiddenSeriesIdSet.has(s.id))
+  );
+  // Axes follow what is actually plotted; fall back to every series so hiding
+  // them all cannot produce an empty domain.
+  let scaledSeries = $derived(
+    plottedSeries.length > 0 ? plottedSeries : series
   );
   let width = $derived(compact ? 320 : 640);
   let height = $derived(compact ? 88 : 300);
@@ -33,14 +42,16 @@
   let plotHeight = $derived(height - inset.top - inset.bottom);
 
   let timeDomain = $derived.by(() => {
-    const times = series.flatMap((s) => s.points.map((p) => toUtc(p.dateIso)));
+    const times = scaledSeries.flatMap((s) =>
+      s.points.map((p) => isoDateToUtcMs(p.dateIso))
+    );
     const min = Math.min(...times);
     const max = Math.max(...times);
-    return { min, max: max > min ? max : min + 86_400_000 };
+    return { min, max: max > min ? max : min + DAY_MS };
   });
 
   let maxTokens = $derived.by(() => {
-    const values = series.flatMap((s) =>
+    const values = scaledSeries.flatMap((s) =>
       s.points.map((p) => p.cumulativeTokens)
     );
     return niceCeil(Math.max(1, ...values));
@@ -84,11 +95,6 @@
     return ticks;
   });
 
-  function toUtc(dateIso: string): number {
-    const [year, month, day] = dateIso.split('-').map(Number);
-    return Date.UTC(year, month - 1, day);
-  }
-
   function x(time: number): number {
     return (
       inset.left +
@@ -104,17 +110,19 @@
     return s.points
       .map(
         (p) =>
-          `${x(toUtc(p.dateIso)).toFixed(1)},${y(p.cumulativeTokens).toFixed(1)}`
+          `${x(isoDateToUtcMs(p.dateIso)).toFixed(1)},${y(p.cumulativeTokens).toFixed(1)}`
       )
       .join(' ');
   }
 
   function markerLabelAnchor(dateIso: string): 'start' | 'end' {
-    return x(toUtc(dateIso)) > width - inset.right - 130 ? 'end' : 'start';
+    return x(isoDateToUtcMs(dateIso)) > width - inset.right - 130
+      ? 'end'
+      : 'start';
   }
 
   function markerLabelX(dateIso: string): number {
-    const markerX = x(toUtc(dateIso));
+    const markerX = x(isoDateToUtcMs(dateIso));
     return markerLabelAnchor(dateIso) === 'end' ? markerX - 8 : markerX + 8;
   }
 
@@ -136,17 +144,6 @@
       ? [...hiddenSeriesIds, id]
       : hiddenSeriesIds.filter((hiddenId) => hiddenId !== id);
   }
-
-  $effect(() => {
-    const validSeriesIds = new Set(series.map((s) => s.id));
-    const validHiddenSeriesIds = hiddenSeriesIds.filter((id) =>
-      validSeriesIds.has(id)
-    );
-
-    if (validHiddenSeriesIds.length !== hiddenSeriesIds.length) {
-      hiddenSeriesIds = validHiddenSeriesIds;
-    }
-  });
 
   function niceCeil(value: number): number {
     const magnitude = 10 ** Math.floor(Math.log10(value));
@@ -217,7 +214,7 @@
       />
       {#if s.points.length > 0}
         <circle
-          cx={x(toUtc(s.points[s.points.length - 1].dateIso))}
+          cx={x(isoDateToUtcMs(s.points[s.points.length - 1].dateIso))}
           cy={y(s.points[s.points.length - 1].cumulativeTokens)}
           r="3"
           fill={s.color}
@@ -225,7 +222,7 @@
       {/if}
       {#each s.markers ?? [] as marker, markerIndex (`${s.id}-${marker.dateIso}-${marker.label}`)}
         <circle
-          cx={x(toUtc(marker.dateIso))}
+          cx={x(isoDateToUtcMs(marker.dateIso))}
           cy={y(marker.cumulativeTokens)}
           r={compact ? 2.5 : 3.5}
           fill="#0f172a"

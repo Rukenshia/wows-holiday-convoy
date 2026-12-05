@@ -1,4 +1,5 @@
 import { holidayConvoyEvent } from './event';
+import { isoDateBefore, isoDateToUtcMs, utcDayStart } from '$lib/dates';
 
 /**
  * What the player wants to do with one update's doubloon pack. A pack that is
@@ -23,13 +24,11 @@ export interface DoubloonPackWindow {
   dateIsApproximate: boolean;
 }
 
-const DAY_MS = 86_400_000;
-
 export const doubloonPackWindows: readonly DoubloonPackWindow[] =
   holidayConvoyEvent.doubloonPacks.map((pack, index, packs) => ({
     index,
     update: pack.update,
-    tokenCost: pack.tokenCost,
+    tokenCost: holidayConvoyEvent.doubloonPackTokenCost,
     opensOn: pack.releaseDate,
     closesOn:
       index + 1 < packs.length
@@ -48,12 +47,12 @@ export function doubloonPackAvailability(
   pack: Pick<DoubloonPackWindow, 'opensOn' | 'closesOn'>,
   now = new Date()
 ): DoubloonPackAvailability {
-  const today = utcDay(now);
-  if (today < parseIsoDateUtc(pack.opensOn)) {
+  const today = utcDayStart(now);
+  if (today < isoDateToUtcMs(pack.opensOn)) {
     return 'upcoming';
   }
 
-  return today > parseIsoDateUtc(pack.closesOn) ? 'expired' : 'available';
+  return today > isoDateToUtcMs(pack.closesOn) ? 'expired' : 'available';
 }
 
 /**
@@ -100,17 +99,4 @@ export function migrateLegacyDoubloonPackCount(
   }
 
   return choices;
-}
-
-function isoDateBefore(dateIso: string): string {
-  return new Date(parseIsoDateUtc(dateIso) - DAY_MS).toISOString().slice(0, 10);
-}
-
-function parseIsoDateUtc(value: string): number {
-  const [year, month, day] = value.split('-').map(Number);
-  return Date.UTC(year, month - 1, day);
-}
-
-function utcDay(date: Date): number {
-  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }

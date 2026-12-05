@@ -7,13 +7,13 @@
   let {
     offer,
     selected,
-    selectionOrder = null,
+    selectionOrder,
     onToggle,
     scheduled = null
   }: {
     offer: ShipShopOffer;
     selected: boolean;
-    selectionOrder?: number | null;
+    selectionOrder: number;
     onToggle: () => void;
     scheduled?: ScheduledPurchase | null;
   } = $props();
@@ -78,7 +78,7 @@
         }`}
       >
         {#if selected}
-          Selected{selectionOrder === null ? '' : ` (${selectionOrder})`}
+          Selected ({selectionOrder})
         {:else}
           Buy
         {/if}

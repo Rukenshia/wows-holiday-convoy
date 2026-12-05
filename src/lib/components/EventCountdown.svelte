@@ -1,45 +1,36 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import Box from './Box.svelte';
   import { holidayConvoyEvent } from '$lib/calculator/event';
   import { formatNumber } from '$lib/calculator/format';
   import { getDefaultAvailableDays } from '$lib/calculator/tokens';
-  import {
-    readDisclosureOpen,
-    writeDisclosureOpen
-  } from '$lib/persistent-ui-state';
+  import { createPersistedDisclosure } from '$lib/persisted-disclosure.svelte';
+  import { DAY_MS, isoDateToUtcMs, utcDayStart } from '$lib/dates';
+  import { currentTime } from '$lib/current-time.svelte';
 
   const earningPeriod = holidayConvoyEvent.earningPeriod;
   const spendingPeriod = holidayConvoyEvent.spendingPeriod;
-  const earningGuideDisclosureKey = 'event-countdown:earning-guide';
-  let earningGuideOpen = $state(true);
-  let disclosureReady = $state(false);
-
-  function parseIsoDate(value: string): number {
-    const [year, month, day] = value.split('-').map(Number);
-    return Date.UTC(year, month - 1, day);
-  }
-
-  function todayUtc(): number {
-    const now = new Date();
-    return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  }
+  const earningGuide = createPersistedDisclosure(
+    'event-countdown:earning-guide',
+    true
+  );
 
   function daysBetween(from: number, to: number): number {
-    return Math.max(0, Math.floor((to - from) / 86_400_000));
+    return Math.max(0, Math.floor((to - from) / DAY_MS));
   }
 
-  const start = parseIsoDate(earningPeriod.startsOn);
-  const end = parseIsoDate(earningPeriod.endsOn);
-  const spendingEnd = parseIsoDate(spendingPeriod.endsOn);
-  const today = todayUtc();
+  const start = isoDateToUtcMs(earningPeriod.startsOn);
+  const end = isoDateToUtcMs(earningPeriod.endsOn);
+  const spendingEnd = isoDateToUtcMs(spendingPeriod.endsOn);
+
+  let today = $derived(utcDayStart(currentTime.now));
 
   type Status = 'upcoming' | 'active' | 'ended';
-  const status: Status =
-    today < start ? 'upcoming' : today > end ? 'ended' : 'active';
+  let status = $derived<Status>(
+    today < start ? 'upcoming' : today > end ? 'ended' : 'active'
+  );
 
-  const daysLeft = getDefaultAvailableDays();
-  const daysUntilStart = daysBetween(today, start);
+  let daysLeft = $derived(getDefaultAvailableDays(currentTime.now));
+  let daysUntilStart = $derived(daysBetween(today, start));
 
   const dateFormat = new Intl.DateTimeFormat('en-US', {
     month: 'short',
@@ -56,38 +47,21 @@
     return dateFormat.format(spendingEnd);
   }
 
-  const headline =
+  let headline = $derived(
     status === 'active'
       ? formatNumber(daysLeft)
       : status === 'upcoming'
         ? formatNumber(daysUntilStart)
-        : '0';
+        : '0'
+  );
 
-  const headlineLabel =
+  let headlineLabel = $derived(
     status === 'active'
       ? 'days left to earn'
       : status === 'upcoming'
         ? 'days until the event starts'
-        : 'the earning period has ended';
-
-  function saveEarningGuideOpen(event: Event): void {
-    if (!disclosureReady) {
-      return;
-    }
-
-    writeDisclosureOpen(
-      earningGuideDisclosureKey,
-      (event.currentTarget as HTMLDetailsElement).open
-    );
-  }
-
-  onMount(() => {
-    earningGuideOpen = readDisclosureOpen(
-      earningGuideDisclosureKey,
-      earningGuideOpen
-    );
-    disclosureReady = true;
-  });
+        : 'the earning period has ended'
+  );
 </script>
 
 <Box variant="subtle" padding="p-5 sm:p-6">
@@ -109,8 +83,8 @@
 
     <details
       class="mt-5 border-t border-white/15 pt-4 lg:mt-0 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0"
-      bind:open={earningGuideOpen}
-      ontoggle={saveEarningGuideOpen}
+      bind:open={earningGuide.open}
+      ontoggle={earningGuide.onToggle}
     >
       <summary
         class="heading cursor-pointer text-sm font-semibold uppercase text-cyan-50/80"

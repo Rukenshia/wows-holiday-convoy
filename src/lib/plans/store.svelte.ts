@@ -1,4 +1,5 @@
 import { browser } from '$app/environment';
+import { readStorage, writeStorage } from '$lib/storage';
 import {
   createPlan,
   createPlanId,
@@ -102,12 +103,12 @@ export class PlanStore {
       return;
     }
 
-    const stored = parseStoredPlans(localStorage.getItem(PLANS_STORAGE_KEY));
+    const stored = parseStoredPlans(readStorage(PLANS_STORAGE_KEY));
     if (stored !== null) {
       this.plans = stored.plans;
       this.activeId = stored.activeId;
     } else {
-      // Refresh the prerender-time seed so totalDays reflects today.
+      // Nothing usable in storage: seed a fresh plan dated for today.
       this.plans = [createPlan('Plan 1', 0, defaultPlanInputs())];
       this.activeId = this.plans[0].id;
     }
@@ -119,14 +120,10 @@ export class PlanStore {
       return;
     }
 
-    try {
-      localStorage.setItem(
-        PLANS_STORAGE_KEY,
-        serializePlans($state.snapshot(this.plans), this.activeId)
-      );
-    } catch {
-      // Storage may be unavailable (private mode, quota); calculator still works.
-    }
+    writeStorage(
+      PLANS_STORAGE_KEY,
+      serializePlans($state.snapshot(this.plans), this.activeId)
+    );
   }
 
   private nextPlanName(): string {

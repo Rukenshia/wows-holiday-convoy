@@ -1,4 +1,5 @@
 import { browser } from '$app/environment';
+import { readStorage, writeStorage } from './storage';
 
 const UI_STORAGE_KEY = 'wows-holiday-convoy:ui-state';
 const LEGACY_DISCLOSURE_STORAGE_KEY = 'wows-holiday-convoy:disclosure-state';
@@ -28,8 +29,8 @@ function readUiState(): UiState {
   }
 
   return {
-    ...parseUiState(localStorage.getItem(LEGACY_DISCLOSURE_STORAGE_KEY)),
-    ...parseUiState(localStorage.getItem(UI_STORAGE_KEY))
+    ...parseUiState(readStorage(LEGACY_DISCLOSURE_STORAGE_KEY)),
+    ...parseUiState(readStorage(UI_STORAGE_KEY))
   };
 }
 
@@ -38,13 +39,9 @@ function writeUiStateValue(id: string, value: UiStateValue): void {
     return;
   }
 
-  try {
-    const state = readUiState();
-    state[id] = value;
-    localStorage.setItem(UI_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Storage may be unavailable; the UI state still works for this session.
-  }
+  const state = readUiState();
+  state[id] = value;
+  writeStorage(UI_STORAGE_KEY, JSON.stringify(state));
 }
 
 export function readDisclosureOpen(id: string, fallback: boolean): boolean {

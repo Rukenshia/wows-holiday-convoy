@@ -8,3 +8,10 @@ build
 !.env.example
 .playwright-cli/
 docs/
+
+# Unreferenced source images (only wallpaper_anniversary.jpeg is imported).
+src/lib/assets/wallpaper.jpeg
+src/lib/assets/wallpaper_fog.jpeg
+src/lib/assets/wallpaper_fog.png
+src/lib/assets/wallpaper_anniversary.png
+src/lib/assets/christmas.png

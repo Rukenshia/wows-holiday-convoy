@@ -2,11 +2,13 @@ import { writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { format, resolveConfig } from 'prettier';
-import { WARGAMING_APPLICATION_ID } from '../src/lib/wargaming/battles.ts';
 import {
   configuredShipOffers,
   type ConfiguredShipOffer
 } from '../src/lib/shop/ship-offers.ts';
+
+// Public Wargaming application ID; only used to read ship images at build time.
+const WARGAMING_APPLICATION_ID = '80aa6f7e1d5df049c79d9141dd0826ae';
 
 interface WargamingShipImages {
   small?: unknown;

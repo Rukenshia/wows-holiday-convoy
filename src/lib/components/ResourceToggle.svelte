@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import Chevron from './Chevron.svelte';
   import CurrencyInput from './CurrencyInput.svelte';
   import {
     calculateResourceTokens,
@@ -14,10 +14,7 @@
   import { formatNumber } from '$lib/calculator/format';
   import { resourceGuideUrls } from '$lib/calculator/resource-guides';
   import type { ResourceConversion } from '$lib/calculator/event';
-  import {
-    readDisclosureOpen,
-    writeDisclosureOpen
-  } from '$lib/persistent-ui-state';
+  import { createPersistedDisclosure } from '$lib/persisted-disclosure.svelte';
 
   const shortcuts: ResourceShortcut[] = [25, 50, 75, 'max'];
 
@@ -47,8 +44,10 @@
 
   // Rows with data start expanded; afterwards the user controls the fold.
   // svelte-ignore state_referenced_locally
-  let expanded = $state(value > 0 || (showOwned && owned !== null));
-  let disclosureReady = $state(false);
+  const disclosure = createPersistedDisclosure(
+    `resource:${id}`,
+    value > 0 || (showOwned && owned !== null)
+  );
 
   let snappedValue = $derived(snapResourceConversionAmount(value, conversion));
   let tokens = $derived(calculateResourceTokens(value, conversion));
@@ -96,32 +95,12 @@
   function normalizeConversionAmount(amount: number): number {
     return snapResourceConversionAmount(amount, conversion);
   }
-
-  function disclosureKey(): string {
-    return `resource:${id}`;
-  }
-
-  function saveExpandedState(event: Event): void {
-    if (!disclosureReady) {
-      return;
-    }
-
-    writeDisclosureOpen(
-      disclosureKey(),
-      (event.currentTarget as HTMLDetailsElement).open
-    );
-  }
-
-  onMount(() => {
-    expanded = readDisclosureOpen(disclosureKey(), expanded);
-    disclosureReady = true;
-  });
 </script>
 
 <details
-  bind:open={expanded}
+  bind:open={disclosure.open}
   class="group bg-slate-950/20 transition"
-  ontoggle={saveExpandedState}
+  ontoggle={disclosure.onToggle}
 >
   <summary
     class="flex cursor-pointer list-none items-center gap-3 px-4 py-4 transition hover:bg-white/5 sm:px-6 [&::-webkit-details-marker]:hidden"
@@ -152,19 +131,7 @@
           <span class="text-sm text-cyan-50/40">Not converting</span>
         {/if}
       </span>
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 20 20"
-        fill="currentColor"
-        class="h-3.5 w-3.5 text-cyan-50/60 transition-transform group-open:rotate-180"
-        aria-hidden="true"
-      >
-        <path
-          fill-rule="evenodd"
-          d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z"
-          clip-rule="evenodd"
-        />
-      </svg>
+      <Chevron />
     </span>
   </summary>
 
@@ -178,7 +145,6 @@
           class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-cyan-50/55"
         >
           <span>{conversionLimit}</span>
-          <!-- eslint-disable svelte/no-navigation-without-resolve -->
           <a
             href={guideHref}
             target="_blank"
@@ -187,7 +153,6 @@
           >
             How to earn {unit}
           </a>
-          <!-- eslint-enable svelte/no-navigation-without-resolve -->
         </span>
       </div>
 

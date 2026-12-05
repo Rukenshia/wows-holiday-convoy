@@ -28,6 +28,11 @@ export default ts.config(
         parser: ts.parser,
         extraFileExtensions: ['.svelte']
       }
+    },
+    rules: {
+      // Every link in this app points at an external site, so `resolve()` does
+      // not apply.
+      'svelte/no-navigation-without-resolve': 'off'
     }
   }
 );
