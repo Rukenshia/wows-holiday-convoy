@@ -1,3 +1,9 @@
+import {
+  isDoubloonPackUpdate,
+  migrateLegacyDoubloonPackCount,
+  plannedDoubloonPackUpdates,
+  type DoubloonPackChoices
+} from '$lib/calculator/doubloon-packs';
 import { earningDays, holidayConvoyEvent } from '$lib/calculator/event';
 import {
   clampWholeNumber,
@@ -33,8 +39,8 @@ export interface PlanInputs {
   ownedCoal: number | null;
   ownedSteel: number | null;
   ownedResearchPoints: number | null;
-  includeDoubloonPacks: boolean;
-  doubloonPacks: number;
+  /** Per-update doubloon pack choice; updates not listed are skipped. */
+  doubloonPackChoices: DoubloonPackChoices;
   selectedShipIds: number[];
 }
 
@@ -80,8 +86,7 @@ export function defaultPlanInputs(now?: Date): PlanInputs {
     ownedCoal: null,
     ownedSteel: null,
     ownedResearchPoints: null,
-    includeDoubloonPacks: false,
-    doubloonPacks: 0,
+    doubloonPackChoices: {},
     selectedShipIds: []
   };
 }
@@ -118,7 +123,7 @@ export function toProjectionInput(
     coal: plan.coal,
     steel: plan.steel,
     researchPoints: plan.researchPoints,
-    doubloonPacks: plan.includeDoubloonPacks ? plan.doubloonPacks : 0,
+    doubloonPackUpdates: plannedDoubloonPackUpdates(plan.doubloonPackChoices),
     selectedShipIds: plan.selectedShipIds
   };
 }
@@ -179,7 +184,7 @@ export function parseStoredPlans(
   return { plans, activeId };
 }
 
-export function sanitizePlan(value: unknown): Plan | null {
+export function sanitizePlan(value: unknown, now?: Date): Plan | null {
   if (typeof value !== 'object' || value === null) {
     return null;
   }
@@ -214,13 +219,7 @@ export function sanitizePlan(value: unknown): Plan | null {
     ownedCoal: sanitizeOwnedAmount(raw.ownedCoal),
     ownedSteel: sanitizeOwnedAmount(raw.ownedSteel),
     ownedResearchPoints: sanitizeOwnedAmount(raw.ownedResearchPoints),
-    includeDoubloonPacks: Boolean(raw.includeDoubloonPacks),
-    doubloonPacks: clampNumber(
-      raw.doubloonPacks,
-      0,
-      holidayConvoyEvent.doubloonPacks.length,
-      0
-    ),
+    doubloonPackChoices: sanitizeDoubloonPackChoices(raw, now),
     selectedShipIds: sanitizeSelectedShipIds(raw.selectedShipIds)
   };
 }
@@ -243,6 +242,40 @@ export function sanitizeSelectedShipIds(value: unknown): number[] {
   }
 
   return [...selected];
+}
+
+function sanitizeDoubloonPackChoices(
+  raw: Record<string, unknown>,
+  now?: Date
+): DoubloonPackChoices {
+  const value = raw.doubloonPackChoices;
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const choices: DoubloonPackChoices = {};
+    for (const [update, choice] of Object.entries(value)) {
+      if (
+        isDoubloonPackUpdate(update) &&
+        (choice === 'planned' || choice === 'bought')
+      ) {
+        choices[update] = choice;
+      }
+    }
+    return choices;
+  }
+
+  // Plans saved before per-pack choices: { includeDoubloonPacks, doubloonPacks }.
+  if (raw.includeDoubloonPacks === false) {
+    return {};
+  }
+
+  return migrateLegacyDoubloonPackCount(
+    clampNumber(
+      raw.doubloonPacks,
+      0,
+      holidayConvoyEvent.doubloonPacks.length,
+      0
+    ),
+    now
+  );
 }
 
 function sanitizeOwnedAmount(value: unknown): number | null {

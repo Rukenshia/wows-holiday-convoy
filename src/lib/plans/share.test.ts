@@ -52,12 +52,12 @@ describe('sharing a plan', () => {
       ).toString('utf-8')
     );
     json.inputs.dailyBattles = 500;
-    json.inputs.doubloonPacks = 42;
+    json.inputs.doubloonPackChoices = { '15.7': 'planned', nope: 'bought' };
     const tampered = base64UrlEncode(JSON.stringify(json));
 
     const decoded = decodeSharedPlan(tampered);
     expect(decoded?.inputs.dailyBattles).toBe(99);
-    expect(decoded?.inputs.doubloonPacks).toBeLessThan(42);
+    expect(decoded?.inputs.doubloonPackChoices).toEqual({ '15.7': 'planned' });
   });
 
   it('rejects garbage and malformed input', () => {

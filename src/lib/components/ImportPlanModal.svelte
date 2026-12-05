@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { plannedDoubloonPackUpdates } from '$lib/calculator/doubloon-packs';
   import { formatNumber } from '$lib/calculator/format';
   import {
     projectHolidayConvoy,
@@ -54,9 +55,12 @@
     shipShopOffers.filter((offer) => inputs.selectedShipIds.includes(offer.id))
   );
 
+  let plannedPacks = $derived(
+    plannedDoubloonPackUpdates(inputs.doubloonPackChoices)
+  );
+
   let hasSpending = $derived(
-    (inputs.includeDoubloonPacks && inputs.doubloonPacks > 0) ||
-      selectedShips.length > 0
+    plannedPacks.length > 0 || selectedShips.length > 0
   );
 
   function scheduledSpend(
@@ -130,11 +134,13 @@
 
     {#if hasSpending}
       <div class="mt-3 space-y-1 text-sm text-cyan-50/65">
-        {#if inputs.includeDoubloonPacks && inputs.doubloonPacks > 0}
-          <div class="flex items-center justify-between">
+        {#if plannedPacks.length > 0}
+          <div class="flex items-start justify-between gap-3">
             <span>Doubloon packs</span>
-            <span class="font-semibold text-white"
-              >{formatNumber(inputs.doubloonPacks)}</span
+            <span class="text-right font-semibold text-white"
+              >{plannedPacks
+                .map((update) => `Update ${update}`)
+                .join(', ')}</span
             >
           </div>
         {/if}

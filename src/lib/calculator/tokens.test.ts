@@ -15,6 +15,12 @@ import {
 import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 
 const beforeEvent = new Date('2026-06-20T12:00:00Z');
+
+function packUpdates(count: number): string[] {
+  return holidayConvoyEvent.doubloonPacks
+    .slice(0, count)
+    .map((pack) => pack.update);
+}
 const firstShipOffer = shipShopOffers[0];
 const secondShipOffer = shipShopOffers[1];
 const exactSharedPlanFirstShipOffer = shipShopOffers.find(
@@ -210,7 +216,7 @@ describe('token projection', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 0,
+      doubloonPackUpdates: [],
       now: beforeEvent
     });
 
@@ -228,7 +234,7 @@ describe('token projection', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 0,
+      doubloonPackUpdates: [],
       now: beforeEvent
     });
 
@@ -245,7 +251,7 @@ describe('token projection', () => {
         coal: 0,
         steel: 0,
         researchPoints: 0,
-        doubloonPacks: 0,
+        doubloonPackUpdates: [],
         now: beforeEvent
       }).effectivePlayDays
     ).toBe(50);
@@ -258,7 +264,7 @@ describe('token projection', () => {
         coal: 0,
         steel: 0,
         researchPoints: 0,
-        doubloonPacks: 0,
+        doubloonPackUpdates: [],
         now: beforeEvent
       }).effectivePlayDays
     ).toBe(173);
@@ -272,7 +278,7 @@ describe('token projection', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 1,
+      doubloonPackUpdates: packUpdates(1),
       selectedShipIds: [secondShipOffer.id],
       now: beforeEvent
     });
@@ -298,7 +304,7 @@ describe('purchase scheduling', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 0,
+      doubloonPackUpdates: [],
       selectedShipIds: [firstShipOffer.id],
       now: beforeEvent
     });
@@ -320,7 +326,7 @@ describe('purchase scheduling', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 1,
+      doubloonPackUpdates: packUpdates(1),
       selectedShipIds: [firstShipOffer.id],
       now: beforeEvent
     });
@@ -354,7 +360,7 @@ describe('purchase scheduling', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 7,
+      doubloonPackUpdates: packUpdates(7),
       now: beforeEvent
     });
 
@@ -394,7 +400,7 @@ describe('purchase scheduling', () => {
       coal: 60000,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 2,
+      doubloonPackUpdates: packUpdates(2),
       now: beforeEvent
     });
 
@@ -428,7 +434,7 @@ describe('purchase scheduling', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 2,
+      doubloonPackUpdates: packUpdates(2),
       now: beforeEvent
     });
 
@@ -446,24 +452,48 @@ describe('purchase scheduling', () => {
     });
   });
 
-  it('treats a pack from an ended update as unavailable', () => {
-    const schedule = schedulePurchases({
+  it('drops a planned pack once its update has ended', () => {
+    const input = {
       battlesPerDay: 0,
-      paceMode: 'total',
+      paceMode: 'total' as const,
       totalDays: 0,
       coal: 60000,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 1,
+      doubloonPackUpdates: packUpdates(1),
       now: new Date('2026-09-15T12:00:00Z')
+    };
+
+    expect(schedulePurchases(input)).toEqual({
+      purchases: [],
+      spentTokens: 0,
+      unaffordableTokens: 0
+    });
+    expect(projectHolidayConvoy(input).doubloonPackCost).toBe(0);
+  });
+
+  it('plans the remaining packs mid-event without counting ended ones', () => {
+    const schedule = schedulePurchases({
+      startingTokens: 27000,
+      battlesPerDay: 0,
+      paceMode: 'total',
+      totalDays: 0,
+      coal: 0,
+      steel: 0,
+      researchPoints: 0,
+      doubloonPackUpdates: ['15.10', '15.11', '16.0'],
+      now: new Date('2026-12-05T12:00:00Z')
     });
 
-    expect(schedule.purchases[0]).toMatchObject({
-      key: 'pack-0',
-      expiresOn: '2026-09-14',
-      affordable: false,
-      dateIso: null
-    });
+    expect(schedule.unaffordableTokens).toBe(0);
+    expect(schedule.purchases.map((purchase) => purchase.key)).toEqual([
+      'pack-3',
+      'pack-4',
+      'pack-5'
+    ]);
+    expect(schedule.purchases.every((purchase) => purchase.affordable)).toBe(
+      true
+    );
   });
 
   it('schedules selected ships in selection order instead of shop order', () => {
@@ -474,7 +504,7 @@ describe('purchase scheduling', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 0,
+      doubloonPackUpdates: [],
       selectedShipIds: [secondShipOffer.id, firstShipOffer.id],
       now: beforeEvent
     });
@@ -493,7 +523,7 @@ describe('purchase scheduling', () => {
       coal: 200000,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 0,
+      doubloonPackUpdates: [],
       selectedShipIds: [firstShipOffer.id],
       now: beforeEvent
     });
@@ -516,7 +546,7 @@ describe('purchase scheduling', () => {
       coal: 650000,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 0,
+      doubloonPackUpdates: [],
       selectedShipIds: [unreleasedShipOffer.id],
       now: beforeEvent
     });
@@ -539,7 +569,7 @@ describe('purchase scheduling', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 1,
+      doubloonPackUpdates: packUpdates(1),
       selectedShipIds: [secondShipOffer.id],
       now: beforeEvent
     });
@@ -572,7 +602,7 @@ describe('purchase scheduling', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 1,
+      doubloonPackUpdates: packUpdates(1),
       now: beforeEvent
     });
     const total = schedulePurchases({
@@ -582,7 +612,7 @@ describe('purchase scheduling', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 1,
+      doubloonPackUpdates: packUpdates(1),
       now: beforeEvent
     });
 
@@ -598,7 +628,7 @@ describe('purchase scheduling', () => {
       coal: 0,
       steel: 0,
       researchPoints: 0,
-      doubloonPacks: 1,
+      doubloonPackUpdates: packUpdates(1),
       selectedShipIds: [firstShipOffer.id],
       now: beforeEvent
     };
@@ -626,7 +656,7 @@ describe('token timeline', () => {
     coal: 0,
     steel: 0,
     researchPoints: 0,
-    doubloonPacks: 0,
+    doubloonPackUpdates: [],
     now: beforeEvent
   };
 
@@ -672,7 +702,7 @@ describe('token timeline', () => {
     const inputs: ProjectionInput[] = [
       baseInput,
       { ...baseInput, paceMode: 'total', totalDays: 120 },
-      { ...baseInput, coal: 50000, doubloonPacks: 1 },
+      { ...baseInput, coal: 50000, doubloonPackUpdates: packUpdates(1) },
       { ...baseInput, battlesPerDay: 3, daysPerWeek: 2 }
     ];
 
@@ -691,7 +721,7 @@ describe('token timeline', () => {
     const input: ProjectionInput = {
       ...baseInput,
       coal: 50000,
-      doubloonPacks: 2
+      doubloonPackUpdates: packUpdates(2)
     };
     const [firstPack, secondPack] = schedulePurchases(input).purchases;
     const timeline = projectTokenTimeline(input);
@@ -729,7 +759,7 @@ describe('token timeline', () => {
       coal: 450000,
       steel: 5000,
       researchPoints: 0,
-      doubloonPacks: 0,
+      doubloonPackUpdates: [],
       selectedShipIds: [exactSharedPlanFirstShipOffer.id, firstShipOffer.id],
       now: beforeEvent
     };
@@ -803,7 +833,7 @@ describe('token timeline', () => {
     const input: ProjectionInput = {
       ...baseInput,
       coal: 50000,
-      doubloonPacks: 2
+      doubloonPackUpdates: packUpdates(2)
     };
     const firstPurchase = schedulePurchases(input).purchases[0];
     const timeline = projectTokenTimeline(input);

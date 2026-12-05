@@ -4,6 +4,10 @@ import {
   type ResourceConversion,
   type ResourceKind
 } from './event';
+import {
+  doubloonPackWindows,
+  purchasableDoubloonPackUpdates
+} from './doubloon-packs';
 import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 
 export interface CalculatorInput {
@@ -38,7 +42,11 @@ export interface ProjectionInput {
   coal: number;
   steel: number;
   researchPoints: number;
-  doubloonPacks: number;
+  /**
+   * Updates whose doubloon packs the player plans to buy. Packs whose update
+   * has already ended are ignored.
+   */
+  doubloonPackUpdates?: readonly string[];
   selectedShipIds?: readonly number[];
   now?: Date;
 }
@@ -326,7 +334,10 @@ export function projectHolidayConvoy(input: ProjectionInput): ProjectionResult {
     coal: input.coal,
     steel: input.steel,
     researchPoints: input.researchPoints,
-    doubloonPacks: input.doubloonPacks,
+    doubloonPacks: purchasableDoubloonPackUpdates(
+      input.doubloonPackUpdates ?? [],
+      input.now
+    ).length,
     selectedShipIds: input.selectedShipIds ?? []
   });
   const purchaseSchedule = schedulePurchases(input);
@@ -382,8 +393,8 @@ export function projectTokenTimeline(
     coal: input.coal,
     steel: input.steel,
     researchPoints: input.researchPoints,
-    doubloonPacks: input.doubloonPacks,
-    selectedShipIds: input.selectedShipIds ?? []
+    doubloonPacks: 0,
+    selectedShipIds: []
   });
 
   const effectivePlayDays = calculateEffectivePlayDays(
@@ -518,27 +529,20 @@ function buildPurchaseRequests(input: ProjectionInput): PurchaseRequest[] {
         releaseDate: offer.releaseDate
       })
     );
-  const packCount = clampWholeNumber(
-    input.doubloonPacks,
-    0,
-    holidayConvoyEvent.doubloonPacks.length
+  const packUpdates = new Set(
+    purchasableDoubloonPackUpdates(input.doubloonPackUpdates ?? [], input.now)
   );
-  const packPurchases = holidayConvoyEvent.doubloonPacks
-    .slice(0, packCount)
+  const packPurchases = doubloonPackWindows
+    .filter((pack) => packUpdates.has(pack.update))
     .map(
-      (pack, index): PurchaseRequest => ({
+      (pack): PurchaseRequest => ({
         kind: 'doubloonPack',
-        key: `pack-${index}`,
+        key: `pack-${pack.index}`,
         name: `Doubloon pack (${pack.update})`,
         tokenCost: pack.tokenCost,
-        releaseDate: pack.releaseDate,
-        expiresOn:
-          index + 1 < holidayConvoyEvent.doubloonPacks.length
-            ? isoDateBefore(
-                holidayConvoyEvent.doubloonPacks[index + 1].releaseDate
-              )
-            : holidayConvoyEvent.spendingPeriod.endsOn,
-        dateIsApproximate: pack.releaseDateApproximate
+        releaseDate: pack.opensOn,
+        expiresOn: pack.closesOn,
+        dateIsApproximate: pack.dateIsApproximate
       })
     );
 
@@ -546,12 +550,6 @@ function buildPurchaseRequests(input: ProjectionInput): PurchaseRequest[] {
   // the non-expiring ship goals so the schedule never spends their tokens on a
   // ship first and then recommends buying an expired pack later.
   return [...packPurchases, ...shipPurchases];
-}
-
-function isoDateBefore(dateIso: string): string {
-  return new Date(Date.UTC(...parseIsoDate(dateIso)) - 86_400_000)
-    .toISOString()
-    .slice(0, 10);
 }
 
 function calculateEffectivePlayDays(

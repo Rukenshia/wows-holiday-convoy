@@ -12,11 +12,15 @@
   import ImportPlanModal from '$lib/components/ImportPlanModal.svelte';
   import PlanDock from '$lib/components/PlanDock.svelte';
   import PlanStatusBar from '$lib/components/PlanStatusBar.svelte';
-  import PurchaseToggle from '$lib/components/PurchaseToggle.svelte';
+  import DoubloonPackPlanner from '$lib/components/DoubloonPackPlanner.svelte';
   import ResourceToggle from '$lib/components/ResourceToggle.svelte';
   import ShareLinkModal from '$lib/components/ShareLinkModal.svelte';
   import ShipPurchaseToggle from '$lib/components/ShipPurchaseToggle.svelte';
   import Title from '$lib/components/Title.svelte';
+  import {
+    plannedDoubloonPackUpdates,
+    type DoubloonPackChoice
+  } from '$lib/calculator/doubloon-packs';
   import { holidayConvoyEvent } from '$lib/calculator/event';
   import { shortcutValue } from '$lib/calculator/conversion-shortcuts';
   import { formatNumber } from '$lib/calculator/format';
@@ -127,6 +131,9 @@
           holidayConvoyEvent.resourceConversions.researchPoints
         ) > 0)
   );
+  let doubloonPackChoiceCount = $derived(
+    Object.keys(plan.doubloonPackChoices).length
+  );
   let doubloonPackSchedule = $derived(
     projection.purchaseSchedule.purchases.filter(
       (purchase) => purchase.kind === 'doubloonPack'
@@ -159,7 +166,9 @@
           : defaultOpen;
       });
       shipGroupOpen = open;
-      const defaultOtherOpen = planStore.active.doubloonPacks > 0;
+      const defaultOtherOpen =
+        plannedDoubloonPackUpdates(planStore.active.doubloonPackChoices)
+          .length > 0;
       otherSectionOpen = purchaseDisclosureReady
         ? readDisclosureOpen(otherDisclosureKey, defaultOtherOpen)
         : defaultOtherOpen;
@@ -211,10 +220,6 @@
   $effect(() => {
     void tokenBalanceStore.currentTokens;
     tokenBalanceStore.persist();
-  });
-
-  $effect(() => {
-    plan.includeDoubloonPacks = plan.doubloonPacks > 0;
   });
 
   const connectedAccountName = $derived(
@@ -394,6 +399,19 @@
       otherDisclosureKey,
       (event.currentTarget as HTMLDetailsElement).open
     );
+  }
+
+  function chooseDoubloonPack(
+    update: string,
+    choice: DoubloonPackChoice | null
+  ): void {
+    const next = { ...planStore.active.doubloonPackChoices };
+    if (choice === null) {
+      delete next[update];
+    } else {
+      next[update] = choice;
+    }
+    planStore.active.doubloonPackChoices = next;
   }
 
   function scheduleForShip(shipId: number): ScheduledPurchase | null {
@@ -636,10 +654,12 @@
               >
                 Other
               </span>
-              <span class="text-cyan-50/45"> 1 item </span>
-              {#if plan.doubloonPacks > 0}
+              <span class="text-cyan-50/45">
+                {holidayConvoyEvent.doubloonPacks.length} doubloon packs
+              </span>
+              {#if doubloonPackChoiceCount > 0}
                 <span class="text-cyan-200/90 group-open:hidden">
-                  {plan.doubloonPacks} selected
+                  {doubloonPackChoiceCount} marked
                 </span>
               {/if}
               {@render groupChevron()}
@@ -648,24 +668,11 @@
           </summary>
 
           <div class="mt-3 overflow-hidden border border-white/15">
-            <div
-              class="heading hidden grid-cols-[minmax(13rem,1.2fr)_minmax(13rem,1fr)_minmax(9rem,0.8fr)] gap-4 border-b border-white/15 bg-white/[0.04] px-5 py-3 text-xs font-semibold uppercase text-cyan-100/65 sm:grid"
-            >
-              <span>Item</span>
-              <span>Amount</span>
-              <span>Tokens</span>
-            </div>
-            <PurchaseToggle
-              id="doubloon-packs"
+            <DoubloonPackPlanner
               icon={dubloonIcon}
-              label="Doubloon pack"
-              unit="pack"
-              inputLabel="Doubloon packs"
-              help={`One ${formatNumber(holidayConvoyEvent.doubloonPackDoubloons)}-doubloon pack per update; ${holidayConvoyEvent.doubloonPacks.length} total.`}
-              tokenCost={holidayConvoyEvent.doubloonPackTokenCost}
-              max={holidayConvoyEvent.doubloonPacks.length}
+              choices={plan.doubloonPackChoices}
               schedule={doubloonPackSchedule}
-              bind:value={plan.doubloonPacks}
+              onChoose={chooseDoubloonPack}
             />
           </div>
         </details>

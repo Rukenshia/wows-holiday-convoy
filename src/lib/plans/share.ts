@@ -22,8 +22,7 @@ export function encodePlanForSharing(plan: Plan): string {
       ownedCoal: plan.ownedCoal,
       ownedSteel: plan.ownedSteel,
       ownedResearchPoints: plan.ownedResearchPoints,
-      includeDoubloonPacks: plan.includeDoubloonPacks,
-      doubloonPacks: plan.doubloonPacks,
+      doubloonPackChoices: { ...plan.doubloonPackChoices },
       selectedShipIds: plan.selectedShipIds
     }
   };
@@ -90,8 +89,7 @@ export function decodeSharedPlan(
     ownedCoal: sanitized.ownedCoal,
     ownedSteel: sanitized.ownedSteel,
     ownedResearchPoints: sanitized.ownedResearchPoints,
-    includeDoubloonPacks: sanitized.includeDoubloonPacks,
-    doubloonPacks: sanitized.doubloonPacks,
+    doubloonPackChoices: sanitized.doubloonPackChoices,
     selectedShipIds: sanitized.selectedShipIds
   };
   return { name: sanitized.name, inputs };

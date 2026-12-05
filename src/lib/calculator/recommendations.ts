@@ -4,6 +4,10 @@ import {
   type ResourceKind
 } from './event';
 import {
+  plannedDoubloonPackUpdates,
+  purchasableDoubloonPackUpdates
+} from './doubloon-packs';
+import {
   calculateResourceTokens,
   calculateShipPurchaseCost,
   clampWholeNumber,
@@ -67,12 +71,16 @@ export interface GapRecommendations {
 const singleResourceOrder: ResourceKind[] = ['coal', 'steel', 'researchPoints'];
 const ownedMixOrder: ResourceKind[] = ['coal', 'researchPoints', 'steel'];
 
-export function goalCost(plan: PlanInputs): number {
-  const packCount = clampWholeNumber(
-    plan.doubloonPacks,
-    0,
-    holidayConvoyEvent.doubloonPacks.length
-  );
+/**
+ * Tokens still to spend on the plan's goals. Bought packs are already paid
+ * for, and missed packs (planned, but their update has ended) can no longer be
+ * bought, so neither counts.
+ */
+export function goalCost(plan: PlanInputs, now?: Date): number {
+  const packCount = purchasableDoubloonPackUpdates(
+    plannedDoubloonPackUpdates(plan.doubloonPackChoices),
+    now
+  ).length;
 
   return (
     calculateShipPurchaseCost(plan.selectedShipIds) +
@@ -88,7 +96,7 @@ export function goalGap(
   const projection = projectHolidayConvoy(
     toGoalProjectionInput(plan, now, startingTokens)
   );
-  return Math.max(0, goalCost(plan) - projection.grossTokens);
+  return Math.max(0, goalCost(plan, now) - projection.grossTokens);
 }
 
 export function buildGapRecommendations(
@@ -99,7 +107,7 @@ export function buildGapRecommendations(
   const projection = projectHolidayConvoy(
     toGoalProjectionInput(plan, now, startingTokens)
   );
-  const cost = goalCost(plan);
+  const cost = goalCost(plan, now);
   const gap = Math.max(0, cost - projection.grossTokens);
 
   return {
@@ -310,14 +318,7 @@ function toGoalProjectionInput(
   startingTokens = 0
 ) {
   return {
-    ...toProjectionInput(
-      {
-        ...plan,
-        includeDoubloonPacks:
-          plan.doubloonPacks > 0 || plan.includeDoubloonPacks
-      },
-      startingTokens
-    ),
+    ...toProjectionInput(plan, startingTokens),
     now
   };
 }

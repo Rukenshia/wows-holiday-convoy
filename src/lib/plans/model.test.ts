@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { earningDays } from '$lib/calculator/event';
+import { earningDays, holidayConvoyEvent } from '$lib/calculator/event';
 import {
   createPlan,
   defaultPlanInputs,
@@ -40,8 +40,7 @@ describe('plan defaults', () => {
       ownedCoal: null,
       ownedSteel: null,
       ownedResearchPoints: null,
-      includeDoubloonPacks: false,
-      doubloonPacks: 0,
+      doubloonPackChoices: {},
       selectedShipIds: []
     });
   });
@@ -70,29 +69,30 @@ describe('plan colors', () => {
 });
 
 describe('projection input mapping', () => {
-  it('maps plan fields and gates optional features', () => {
+  it('maps plan fields', () => {
     const plan = makePlan({
       dailyBattles: 3,
-      includeDoubloonPacks: false,
-      doubloonPacks: 3,
       selectedShipIds: [firstShipOffer.id]
     });
 
     const input = toProjectionInput(plan, 12500);
     expect(input.startingTokens).toBe(12500);
     expect(input.battlesPerDay).toBe(3);
-    expect(input.doubloonPacks).toBe(0);
+    expect(input.doubloonPackUpdates).toEqual([]);
     expect(input.selectedShipIds).toEqual([firstShipOffer.id]);
   });
 
-  it('passes selected packs through when enabled', () => {
+  it('passes only planned packs through, in release order', () => {
     const plan = makePlan({
-      includeDoubloonPacks: true,
-      doubloonPacks: 2
+      doubloonPackChoices: {
+        '16.0': 'planned',
+        '15.7': 'bought',
+        '15.9': 'planned'
+      }
     });
 
     const input = toProjectionInput(plan);
-    expect(input.doubloonPacks).toBe(2);
+    expect(input.doubloonPackUpdates).toEqual(['15.9', '16.0']);
   });
 });
 
@@ -177,7 +177,12 @@ describe('plan storage', () => {
       dailyBattles: 500,
       daysPerWeek: 99,
       totalDays: -4,
-      doubloonPacks: 42,
+      doubloonPackChoices: {
+        '15.7': 'bought',
+        '15.8': 'maybe',
+        '99.9': 'planned',
+        '16.0': 'planned'
+      },
       coal: -100,
       ownedCoal: -50,
       ownedSteel: 123.8,
@@ -192,7 +197,10 @@ describe('plan storage', () => {
     expect(sanitized?.dailyBattles).toBe(99);
     expect(sanitized?.daysPerWeek).toBe(7);
     expect(sanitized?.totalDays).toBe(0);
-    expect(sanitized?.doubloonPacks).toBe(6);
+    expect(sanitized?.doubloonPackChoices).toEqual({
+      '15.7': 'bought',
+      '16.0': 'planned'
+    });
     expect(sanitized?.coal).toBe(0);
     expect(sanitized?.ownedCoal).toBeNull();
     expect(sanitized?.ownedSteel).toBe(123);
@@ -201,6 +209,32 @@ describe('plan storage', () => {
     expect(sanitized?.battleStyle).toBe('max');
     expect(sanitized?.colorIndex).toBe(0);
     expect(sanitized?.selectedShipIds).toEqual([firstShipOffer.id]);
+  });
+
+  it('migrates a legacy pack count to the packs still on offer', () => {
+    const legacy = {
+      ...makePlan(),
+      doubloonPackChoices: undefined,
+      includeDoubloonPacks: true,
+      doubloonPacks: 2
+    };
+
+    expect(
+      sanitizePlan(legacy, new Date('2026-12-05T12:00:00Z'))
+        ?.doubloonPackChoices
+    ).toEqual({ '15.10': 'planned', '15.11': 'planned' });
+    expect(
+      sanitizePlan({ ...legacy, doubloonPacks: 42 }, beforeEvent)
+        ?.doubloonPackChoices
+    ).toEqual(
+      Object.fromEntries(
+        holidayConvoyEvent.doubloonPacks.map((pack) => [pack.update, 'planned'])
+      )
+    );
+    expect(
+      sanitizePlan({ ...legacy, includeDoubloonPacks: false }, beforeEvent)
+        ?.doubloonPackChoices
+    ).toEqual({});
   });
 
   it('sanitizes stale selected ship ids', () => {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultPlanInputs, type PlanInputs } from '$lib/plans/model';
+import type { DoubloonPackChoices } from './doubloon-packs';
+import { holidayConvoyEvent } from './event';
 import { shipShopOffers } from '$lib/shop/generated-ship-offers';
 import {
   buildGapRecommendations,
@@ -16,6 +18,14 @@ const defaultGoalCost =
   firstShipOffer.tokenCost + secondShipOffer.tokenCost + 18000;
 const defaultGoalGap = defaultGoalCost - 22200;
 
+function plannedPacks(count: number): DoubloonPackChoices {
+  return Object.fromEntries(
+    holidayConvoyEvent.doubloonPacks
+      .slice(0, count)
+      .map((pack) => [pack.update, 'planned'])
+  );
+}
+
 function makePlan(overrides: Partial<PlanInputs> = {}): PlanInputs {
   return {
     ...defaultPlanInputs(beforeEvent),
@@ -23,8 +33,7 @@ function makePlan(overrides: Partial<PlanInputs> = {}): PlanInputs {
     battleStyle: 'casual',
     daysPerWeek: 3,
     selectedShipIds: [firstShipOffer.id, secondShipOffer.id],
-    doubloonPacks: 2,
-    includeDoubloonPacks: true,
+    doubloonPackChoices: plannedPacks(2),
     ...overrides
   };
 }
@@ -33,9 +42,25 @@ describe('goal gap recommendations', () => {
   it('calculates goal cost and shortfall from selected purchases', () => {
     const plan = makePlan();
 
-    expect(goalCost(plan)).toBe(defaultGoalCost);
+    expect(goalCost(plan, beforeEvent)).toBe(defaultGoalCost);
     expect(goalGap(plan, beforeEvent)).toBe(defaultGoalGap);
     expect(buildGapRecommendations(plan, beforeEvent).gap).toBe(defaultGoalGap);
+  });
+
+  it('leaves bought and missed packs out of the goal mid-event', () => {
+    const plan = makePlan({
+      selectedShipIds: [],
+      doubloonPackChoices: {
+        '15.7': 'bought',
+        '15.8': 'planned',
+        '15.10': 'bought',
+        '15.11': 'planned',
+        '16.0': 'planned'
+      }
+    });
+
+    // 15.8 ended in October, so only 15.11 and 16.0 are still to buy.
+    expect(goalCost(plan, new Date('2026-12-05T12:00:00Z'))).toBe(18000);
   });
 
   it('counts the shared existing balance toward every goal', () => {
@@ -49,7 +74,7 @@ describe('goal gap recommendations', () => {
 
   it('recommends the smallest sufficient single play change', () => {
     const recommendation = recommendPlayMore(
-      makePlan({ selectedShipIds: [], doubloonPacks: 5 }),
+      makePlan({ selectedShipIds: [], doubloonPackChoices: plannedPacks(5) }),
       25800,
       beforeEvent
     );
@@ -71,7 +96,7 @@ describe('goal gap recommendations', () => {
         battleStyle: 'max',
         daysPerWeek: 6,
         selectedShipIds: [],
-        doubloonPacks: 7
+        doubloonPackChoices: plannedPacks(6)
       }),
       500000,
       beforeEvent
