@@ -64,41 +64,45 @@ export const holidayConvoyEvent = {
   doubloonPackTokenCost: 9000,
   doubloonPackDoubloons: 3000,
   ships: [] satisfies ShipOffer[],
+  // Updates ship on Wednesdays, four weeks apart: 15.7 opened the event on
+  // Aug 12 and 15.11 arrived Dec 2 (matching the ship offers). The updates in
+  // between follow that cadence; some regions get them a day later. 16.0 is a
+  // guess until Wargaming announces it.
   doubloonPacks: [
     {
       update: '15.7',
       tokenCost: 9000,
-      releaseDate: '2026-08-15',
-      releaseDateApproximate: true
+      releaseDate: '2026-08-12',
+      releaseDateApproximate: false
     },
     {
       update: '15.8',
       tokenCost: 9000,
-      releaseDate: '2026-09-15',
+      releaseDate: '2026-09-09',
       releaseDateApproximate: true
     },
     {
       update: '15.9',
       tokenCost: 9000,
-      releaseDate: '2026-10-15',
+      releaseDate: '2026-10-07',
       releaseDateApproximate: true
     },
     {
       update: '15.10',
       tokenCost: 9000,
-      releaseDate: '2026-11-15',
+      releaseDate: '2026-11-04',
       releaseDateApproximate: true
     },
     {
       update: '15.11',
       tokenCost: 9000,
-      releaseDate: '2026-12-15',
-      releaseDateApproximate: true
+      releaseDate: '2026-12-02',
+      releaseDateApproximate: false
     },
     {
       update: '16.0',
       tokenCost: 9000,
-      releaseDate: '2027-01-15',
+      releaseDate: '2027-01-13',
       releaseDateApproximate: true
     }
   ] satisfies DoubloonPackOffer[]

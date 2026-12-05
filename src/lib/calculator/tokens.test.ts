@@ -386,7 +386,7 @@ describe('purchase scheduling', () => {
               )
                 .toISOString()
                 .slice(0, 10),
-        dateIsApproximate: true
+        dateIsApproximate: pack.releaseDateApproximate
       }))
     );
     expect(schedule.purchases).toHaveLength(6);
@@ -406,21 +406,21 @@ describe('purchase scheduling', () => {
 
     expect(schedule.purchases[0]).toMatchObject({
       key: 'pack-0',
-      releaseDate: '2026-08-15',
-      dateIsApproximate: true,
+      releaseDate: '2026-08-12',
+      dateIsApproximate: false,
       affordable: true,
-      elapsedDays: 4,
-      dateIso: '2026-08-15',
+      elapsedDays: 0,
+      dateIso: '2026-08-12',
       balanceBefore: 18000,
       balanceAfter: 9000
     });
     expect(schedule.purchases[1]).toMatchObject({
       key: 'pack-1',
-      releaseDate: '2026-09-15',
+      releaseDate: '2026-09-09',
       dateIsApproximate: true,
       affordable: true,
-      elapsedDays: 35,
-      dateIso: '2026-09-15',
+      elapsedDays: 29,
+      dateIso: '2026-09-09',
       balanceBefore: 9000,
       balanceAfter: 0
     });
@@ -440,13 +440,13 @@ describe('purchase scheduling', () => {
 
     expect(schedule.purchases[0]).toMatchObject({
       key: 'pack-0',
-      expiresOn: '2026-09-14',
+      expiresOn: '2026-09-08',
       affordable: false,
       dateIso: null
     });
     expect(schedule.purchases[1]).toMatchObject({
       key: 'pack-1',
-      expiresOn: '2026-10-14',
+      expiresOn: '2026-10-06',
       affordable: true,
       dateIso: '2026-09-20'
     });
@@ -485,9 +485,9 @@ describe('purchase scheduling', () => {
       now: new Date('2026-12-05T12:00:00Z')
     });
 
+    // 15.10 ended on Dec 1, the day before 15.11 came out.
     expect(schedule.unaffordableTokens).toBe(0);
     expect(schedule.purchases.map((purchase) => purchase.key)).toEqual([
-      'pack-3',
       'pack-4',
       'pack-5'
     ]);

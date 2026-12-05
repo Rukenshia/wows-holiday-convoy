@@ -222,7 +222,7 @@ describe('plan storage', () => {
     expect(
       sanitizePlan(legacy, new Date('2026-12-05T12:00:00Z'))
         ?.doubloonPackChoices
-    ).toEqual({ '15.10': 'planned', '15.11': 'planned' });
+    ).toEqual({ '15.11': 'planned', '16.0': 'planned' });
     expect(
       sanitizePlan({ ...legacy, doubloonPacks: 42 }, beforeEvent)
         ?.doubloonPackChoices

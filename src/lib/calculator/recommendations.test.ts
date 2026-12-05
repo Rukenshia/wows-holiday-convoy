@@ -74,7 +74,18 @@ describe('goal gap recommendations', () => {
 
   it('recommends the smallest sufficient single play change', () => {
     const recommendation = recommendPlayMore(
-      makePlan({ selectedShipIds: [], doubloonPackChoices: plannedPacks(5) }),
+      makePlan({
+        selectedShipIds: [],
+        // 15.8 onwards: at 3 battles on 3 days a week, the first four weeks
+        // aren't enough for the 15.7 pack before 15.8 replaces it.
+        doubloonPackChoices: {
+          '15.8': 'planned',
+          '15.9': 'planned',
+          '15.10': 'planned',
+          '15.11': 'planned',
+          '16.0': 'planned'
+        }
+      }),
       25800,
       beforeEvent
     );
